@@ -1,0 +1,6 @@
+{
+  "name": "클래스 킹덤: 학급 왕국",
+  "description": "학급 전체가 함께 성장하는 판타지 학급 경영 및 게이미피케이션 플랫폼",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

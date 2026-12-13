@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { doc, collection, query, limit, onSnapshot } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
@@ -65,6 +65,7 @@ export default function App() {
   const [isTeacherAuthOpen, setIsTeacherAuthOpen] = useState(false);
 
   const isClassroomOwner = Boolean(user && ownerId && user.uid === ownerId);
+  const hasManuallySwitchedRef = useRef(false);
 
   const refreshClassrooms = useCallback(async (u: User, autoOpenLast = false) => {
     setLoadingClassrooms(true);
@@ -72,7 +73,7 @@ export default function App() {
       const profile = await svc.ensureUserProfile(u);
       const list = await svc.loadUserClassrooms(u, profile);
       setClassrooms(list);
-      if (autoOpenLast && profile.lastClassroomId) {
+      if (autoOpenLast && !hasManuallySwitchedRef.current && profile.lastClassroomId) {
         const matched = list.find((c) => c.id === profile.lastClassroomId);
         if (matched) {
           setActiveClassroomId((prev) => prev || matched.id);
@@ -370,6 +371,7 @@ export default function App() {
         classrooms={classrooms}
         loadingClassrooms={loadingClassrooms}
         onSelectClassroom={(cid) => {
+          hasManuallySwitchedRef.current = false;
           setActiveClassroomId(cid);
           const selected = classrooms.find((c) => c.id === cid);
           setRole(selected?.isOwner ? 'teacher' : 'student');
@@ -447,7 +449,9 @@ export default function App() {
           }
         }}
         onSwitchClassroom={() => {
+          hasManuallySwitchedRef.current = true;
           setActiveClassroomId(null);
+          svc.setLastClassroomId(user.uid, '').catch(() => {});
           refreshClassrooms(user, false);
         }}
         onSignOut={() => signOut(auth)}

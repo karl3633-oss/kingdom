@@ -3,7 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { onAuthStateChanged, signOut, User } from 'firebase/auth';
+import { doc, collection, query, limit, onSnapshot } from 'firebase/firestore';
+import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import {
   KingdomInfo,
   Student,
@@ -18,18 +21,9 @@ import {
   ClassTemplateBundle,
   Role,
 } from './types';
-import {
-  initialKingdomInfo,
-  initialStudents,
-  initialJobs,
-  initialMarketItems,
-  initialLaws,
-  initialPetitions,
-  initialQuests,
-  initialBadges,
-  initialChronicles,
-  initialExpeditions,
-} from './data/initialData';
+import { initialKingdomInfo } from './data/initialData';
+import * as svc from './services/classroomService';
+import { ClassroomGate } from './components/ClassroomGate';
 import { Header } from './components/Header';
 import { KingdomMapView } from './components/KingdomMapView';
 import { KingdomDashboard } from './components/KingdomDashboard';
@@ -42,339 +36,358 @@ import { TeacherAuthModal } from './components/TeacherAuthModal';
 import { Award, Coins, Scale, Sparkles, LayoutDashboard, Compass } from 'lucide-react';
 
 export default function App() {
+  // Firebase Auth & Classroom Selection State
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [classrooms, setClassrooms] = useState<svc.ClassroomSummary[]>([]);
+  const [loadingClassrooms, setLoadingClassrooms] = useState(false);
+  const [activeClassroomId, setActiveClassroomId] = useState<string | null>(null);
+
+  // Classroom Live State (synced from Firestore)
+  const [ownerId, setOwnerId] = useState<string>('');
+  const [joinCode, setJoinCode] = useState<string>('');
+  const [kingdom, setKingdom] = useState<KingdomInfo>(initialKingdomInfo);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [marketItems, setMarketItems] = useState<MarketItem[]>([]);
+  const [laws, setLaws] = useState<(Law & { voterUids?: string[] })[]>([]);
+  const [petitions, setPetitions] = useState<Petition[]>([]);
+  const [quests, setQuests] = useState<Quest[]>([]);
+  const [badges, setBadges] = useState<BadgeItem[]>([]);
+  const [chronicles, setChronicles] = useState<Chronicle[]>([]);
+  const [expeditions, setExpeditions] = useState<Expedition[]>([]);
+
+  // UI State
   const [role, setRole] = useState<Role>('student');
   const [activeTab, setActiveTab] = useState<'map' | 'dashboard' | 'jobs' | 'economy' | 'laws' | 'quests'>('map');
+  const [currentStudentId, setCurrentStudentId] = useState<string>('');
   const [isTeacherModalOpen, setIsTeacherModalOpen] = useState(false);
   const [isTeacherAuthOpen, setIsTeacherAuthOpen] = useState(false);
 
-  // Persistent States (v3 school terminology)
-  const [kingdom, setKingdom] = useState<KingdomInfo>(() => {
-    const saved = localStorage.getItem('class_kingdom_v3_info');
-    return saved ? { ...initialKingdomInfo, ...JSON.parse(saved) } : initialKingdomInfo;
-  });
+  const isClassroomOwner = Boolean(user && ownerId && user.uid === ownerId);
 
-  const [students, setStudents] = useState<Student[]>(() => {
-    const saved = localStorage.getItem('class_kingdom_v3_students') || localStorage.getItem('class_kingdom_v2_students');
-    return saved ? JSON.parse(saved) : initialStudents;
-  });
+  const refreshClassrooms = useCallback(async (u: User) => {
+    setLoadingClassrooms(true);
+    try {
+      const profile = await svc.ensureUserProfile(u);
+      const list = await svc.loadUserClassrooms(u, profile);
+      setClassrooms(list);
+      if (profile.lastClassroomId && list.some((c) => c.id === profile.lastClassroomId)) {
+        setActiveClassroomId((prev) => prev || profile.lastClassroomId || null);
+      }
+    } finally {
+      setLoadingClassrooms(false);
+    }
+  }, []);
 
-  const [jobs, setJobs] = useState<Job[]>(() => {
-    const saved = localStorage.getItem('class_kingdom_v3_jobs');
-    return saved ? JSON.parse(saved) : initialJobs;
-  });
-
-  const [marketItems, setMarketItems] = useState<MarketItem[]>(() => {
-    const saved = localStorage.getItem('class_kingdom_v3_market');
-    return saved ? JSON.parse(saved) : initialMarketItems;
-  });
-
-  const [laws, setLaws] = useState<Law[]>(() => {
-    const saved = localStorage.getItem('class_kingdom_v3_laws') || localStorage.getItem('class_kingdom_v2_laws');
-    return saved ? JSON.parse(saved) : initialLaws;
-  });
-
-  const [petitions, setPetitions] = useState<Petition[]>(() => {
-    const saved = localStorage.getItem('class_kingdom_v3_petitions') || localStorage.getItem('class_kingdom_v2_petitions');
-    return saved ? JSON.parse(saved) : initialPetitions;
-  });
-
-  const [quests, setQuests] = useState<Quest[]>(() => {
-    const saved = localStorage.getItem('class_kingdom_v3_quests');
-    return saved ? JSON.parse(saved) : initialQuests;
-  });
-
-  const [badges, setBadges] = useState<BadgeItem[]>(() => {
-    const saved = localStorage.getItem('class_kingdom_v3_badges');
-    return saved ? JSON.parse(saved) : initialBadges;
-  });
-
-  const [chronicles, setChronicles] = useState<Chronicle[]>(() => {
-    const saved = localStorage.getItem('class_kingdom_v3_chronicles') || localStorage.getItem('class_kingdom_v2_chronicles');
-    return saved ? JSON.parse(saved) : initialChronicles;
-  });
-
-  const [expeditions, setExpeditions] = useState<Expedition[]>(() => {
-    const saved = localStorage.getItem('class_kingdom_v3_expeditions');
-    return saved ? JSON.parse(saved) : initialExpeditions;
-  });
-
-  const [currentStudentId, setCurrentStudentId] = useState<string>(students[0]?.id || '');
-
-  // Save to localStorage
+  // Auth Readiness Gate
   useEffect(() => {
-    localStorage.setItem('class_kingdom_v3_info', JSON.stringify(kingdom));
-    localStorage.setItem('class_kingdom_v3_students', JSON.stringify(students));
-    localStorage.setItem('class_kingdom_v3_jobs', JSON.stringify(jobs));
-    localStorage.setItem('class_kingdom_v3_market', JSON.stringify(marketItems));
-    localStorage.setItem('class_kingdom_v3_laws', JSON.stringify(laws));
-    localStorage.setItem('class_kingdom_v3_petitions', JSON.stringify(petitions));
-    localStorage.setItem('class_kingdom_v3_quests', JSON.stringify(quests));
-    localStorage.setItem('class_kingdom_v3_badges', JSON.stringify(badges));
-    localStorage.setItem('class_kingdom_v3_chronicles', JSON.stringify(chronicles));
-    localStorage.setItem('class_kingdom_v3_expeditions', JSON.stringify(expeditions));
-  }, [kingdom, students, jobs, marketItems, laws, petitions, quests, badges, chronicles, expeditions]);
-
-  const currentStudent = students.find((s) => s.id === currentStudentId) || students[0] || null;
-
-  // Helper to add Class Growth Exp and check level up
-  const addCastleExp = (amount: number) => {
-    if (amount <= 0) return;
-    setKingdom((prev) => {
-      let newExp = prev.castleExp + amount;
-      let newLevel = prev.castleLevel;
-      let newMaxExp = prev.castleMaxExp;
-
-      if (newExp >= newMaxExp && newLevel < 4) {
-        newLevel += 1;
-        newExp = newExp - newMaxExp;
-        newMaxExp += 300;
+    const unsub = onAuthStateChanged(auth, (firebaseUser) => {
+      setUser(firebaseUser);
+      setAuthReady(true);
+      if (firebaseUser) {
+        refreshClassrooms(firebaseUser);
+      } else {
+        setClassrooms([]);
+        setActiveClassroomId(null);
+        setOwnerId('');
+        setRole('student');
       }
-      return {
-        ...prev,
-        castleExp: newExp,
-        castleLevel: newLevel,
-        castleMaxExp: newMaxExp,
-      };
     });
-  };
+    return unsub;
+  }, [refreshClassrooms]);
 
-  // --- Jobs (1인 1역) Handlers ---
-  const handleApplyJob = (jobId: string, studentId: string) => {
-    setJobs(jobs.map((j) => {
-      if (j.id === jobId && !j.applicants.includes(studentId)) {
-        return { ...j, applicants: [...j.applicants, studentId] };
-      }
-      return j;
-    }));
-  };
+  // Live Firestore Subscriptions (strictly gated on authReady && user && activeClassroomId)
+  const uid = user?.uid || null;
 
-  const handleAssignJob = (jobId: string, studentId: string | null) => {
-    setJobs(jobs.map((j) => (j.id === jobId ? { ...j, assignedStudentId: studentId } : j)));
-    setStudents(students.map((s) => {
-      if (studentId && s.id === studentId) return { ...s, jobId };
-      if (s.jobId === jobId && s.id !== studentId) return { ...s, jobId: null };
-      return s;
-    }));
-  };
+  useEffect(() => {
+    if (!authReady || !uid || !activeClassroomId) return;
 
-  const handleAddJob = (newJob: Omit<Job, 'id' | 'assignedStudentId' | 'applicants'>) => {
-    setJobs([...jobs, { ...newJob, id: 'j_' + Date.now(), assignedStudentId: null, applicants: [] }]);
-  };
+    const cid = activeClassroomId;
+    const unsubs: Array<() => void> = [];
 
-  const handleUpdateJob = (jobId: string, updated: Partial<Job>) => {
-    setJobs(jobs.map((j) => (j.id === jobId ? { ...j, ...updated } : j)));
-  };
+    // 1. Classroom Info Doc
+    unsubs.push(
+      onSnapshot(
+        doc(db, 'classrooms', cid),
+        (snap) => {
+          if (!snap.exists()) {
+            setActiveClassroomId(null);
+            return;
+          }
+          const d = snap.data();
+          const clsOwnerId = String(d.ownerId || '');
+          setOwnerId(clsOwnerId);
+          setJoinCode(String(d.joinCode || ''));
+          setKingdom({
+            name: String(d.name || initialKingdomInfo.name),
+            slogan: String(d.slogan || initialKingdomInfo.slogan),
+            notice: String(d.notice || initialKingdomInfo.notice),
+            castleLevel: Number(d.castleLevel) || 1,
+            castleExp: Number(d.castleExp) || 0,
+            castleMaxExp: Number(d.castleMaxExp) || 300,
+            treasuryGold: Number(d.treasuryGold) || 0,
+            kingType: d.kingType === 'teacher' ? 'teacher' : 'constitution',
+            kingName: String(d.kingName || initialKingdomInfo.kingName),
+          });
+          // Default to teacher mode for owner on entry; students locked to student mode
+          if (clsOwnerId !== uid) {
+            setRole('student');
+          }
+        },
+        (err) => handleFirestoreError(err, OperationType.GET, `classrooms/${cid}`)
+      )
+    );
 
-  const handleDeleteJob = (jobId: string) => {
-    setJobs(jobs.filter((j) => j.id !== jobId));
-    setStudents(students.map((s) => (s.jobId === jobId ? { ...s, jobId: null } : s)));
-  };
+    // 2. Members (Students)
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'classrooms', cid, 'members'), limit(100)),
+        (snap) => {
+          const list: Student[] = [];
+          snap.forEach((docSnap) => {
+            const d = docSnap.data();
+            if (d.role === 'student') {
+              list.push({
+                id: docSnap.id,
+                studentNo: Number(d.studentNo) || 0,
+                name: String(d.name || ''),
+                nickname: String(d.nickname || ''),
+                gold: Number(d.gold) || 0,
+                savings: Number(d.savings) || 0,
+                jobId: d.jobId ? String(d.jobId) : null,
+                badges: Array.isArray(d.badges) ? d.badges.map(String) : [],
+                xp: Number(d.xp) || 0,
+              });
+            }
+          });
+          list.sort((a, b) => a.studentNo - b.studentNo);
+          setStudents(list);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, `classrooms/${cid}/members`)
+      )
+    );
 
-  const handleAddBadge = (studentId: string, badgeName: string) => {
-    setStudents(students.map((s) => {
-      if (s.id === studentId && !s.badges.includes(badgeName)) {
-        return { ...s, badges: [...s.badges, badgeName] };
-      }
-      return s;
-    }));
-  };
+    // 3. Jobs (1인 1역)
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'classrooms', cid, 'jobs'), limit(50)),
+        (snap) => {
+          const list: Job[] = snap.docs.map((docSnap) => {
+            const d = docSnap.data();
+            return {
+              id: docSnap.id,
+              title: String(d.title || ''),
+              department: String(d.department || ''),
+              description: String(d.description || ''),
+              icon: String(d.icon || 'Award'),
+              assignedStudentId: d.assignedStudentId ? String(d.assignedStudentId) : null,
+              applicants: Array.isArray(d.applicants) ? d.applicants.map(String) : [],
+            };
+          });
+          setJobs(list);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, `classrooms/${cid}/jobs`)
+      )
+    );
 
-  const handleRemoveBadge = (studentId: string, badgeName: string) => {
-    setStudents(students.map((s) => {
-      if (s.id === studentId) {
-        return { ...s, badges: s.badges.filter((b) => b !== badgeName) };
-      }
-      return s;
-    }));
-  };
+    // 4. Market Items
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'classrooms', cid, 'marketItems'), limit(50)),
+        (snap) => {
+          const list: MarketItem[] = snap.docs.map((docSnap) => {
+            const d = docSnap.data();
+            return {
+              id: docSnap.id,
+              name: String(d.name || ''),
+              description: String(d.description || ''),
+              price: Number(d.price) || 0,
+              stock: Number(d.stock) || 0,
+              category: (d.category as MarketItem['category']) || 'privilege',
+              icon: String(d.icon || 'Gift'),
+            };
+          });
+          setMarketItems(list);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, `classrooms/${cid}/marketItems`)
+      )
+    );
 
-  // --- Economy (저축 & 매점) Handlers ---
-  const handleBuyItem = (itemId: string, studentId: string) => {
-    const item = marketItems.find((m) => m.id === itemId);
-    const student = students.find((s) => s.id === studentId);
-    if (!item || !student || student.gold < item.price || item.stock <= 0) return;
+    // 5. Laws
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'classrooms', cid, 'laws'), limit(50)),
+        (snap) => {
+          const list = snap.docs.map((docSnap) => {
+            const d = docSnap.data();
+            return {
+              id: docSnap.id,
+              category: (d.category as Law['category']) || 'rule',
+              title: String(d.title || ''),
+              content: String(d.content || ''),
+              proposedBy: String(d.proposedBy || ''),
+              votesYes: Number(d.votesYes) || 0,
+              votesNo: Number(d.votesNo) || 0,
+              voterUids: Array.isArray(d.voterUids) ? d.voterUids.map(String) : [],
+              status: (d.status as Law['status']) || 'active',
+            };
+          });
+          setLaws(list);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, `classrooms/${cid}/laws`)
+      )
+    );
 
-    setStudents(students.map((s) => (s.id === studentId ? { ...s, gold: s.gold - item.price } : s)));
-    setMarketItems(marketItems.map((m) => (m.id === itemId ? { ...m, stock: m.stock - 1 } : m)));
-  };
+    // 6. Petitions
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'classrooms', cid, 'petitions'), limit(50)),
+        (snap) => {
+          const list: Petition[] = snap.docs.map((docSnap) => {
+            const d = docSnap.data();
+            return {
+              id: docSnap.id,
+              title: String(d.title || ''),
+              content: String(d.content || ''),
+              author: String(d.author || ''),
+              isAnonymous: Boolean(d.isAnonymous),
+              status: (d.status as Petition['status']) || 'review',
+              response: d.response ? String(d.response) : undefined,
+              createdAt: String(d.createdDate || ''),
+            };
+          });
+          setPetitions(list);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, `classrooms/${cid}/petitions`)
+      )
+    );
 
-  const handleDeposit = (studentId: string, amount: number) => {
-    const student = students.find((s) => s.id === studentId);
-    if (!student || amount <= 0 || student.gold < amount) return;
-    setStudents(students.map((s) => (s.id === studentId ? { ...s, gold: s.gold - amount, savings: s.savings + amount } : s)));
-  };
+    // 7. Quests
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'classrooms', cid, 'quests'), limit(50)),
+        (snap) => {
+          const list: Quest[] = snap.docs.map((docSnap) => {
+            const d = docSnap.data();
+            return {
+              id: docSnap.id,
+              title: String(d.title || ''),
+              rewardGold: Number(d.rewardGold) || 0,
+              rewardXp: Number(d.rewardXp) || 0,
+              type: (d.type as Quest['type']) || 'daily',
+              completed: Boolean(d.completed),
+              participants: Array.isArray(d.participants) ? d.participants.map(String) : [],
+            };
+          });
+          setQuests(list);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, `classrooms/${cid}/quests`)
+      )
+    );
 
-  const handleWithdraw = (studentId: string, amount: number) => {
-    const student = students.find((s) => s.id === studentId);
-    if (!student || amount <= 0 || student.savings < amount) return;
-    setStudents(students.map((s) => (s.id === studentId ? { ...s, gold: s.gold + amount, savings: s.savings - amount } : s)));
-  };
+    // 8. Badges Catalog
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'classrooms', cid, 'badges'), limit(50)),
+        (snap) => {
+          const list: BadgeItem[] = snap.docs.map((docSnap) => {
+            const d = docSnap.data();
+            return {
+              id: docSnap.id,
+              name: String(d.name || ''),
+              desc: String(d.desc || ''),
+              icon: String(d.icon || '🏅'),
+            };
+          });
+          setBadges(list);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, `classrooms/${cid}/badges`)
+      )
+    );
 
-  const handleBulkPaySalary = (amount: number) => {
-    setStudents(students.map((s) => ({ ...s, gold: s.gold + amount })));
-    setKingdom((prev) => ({ ...prev, treasuryGold: prev.treasuryGold + Math.floor(amount * students.length * 0.1) }));
-    addCastleExp(50);
-  };
+    // 9. Chronicles
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'classrooms', cid, 'chronicles'), limit(50)),
+        (snap) => {
+          const list: Chronicle[] = snap.docs.map((docSnap) => {
+            const d = docSnap.data();
+            return {
+              id: docSnap.id,
+              chapter: String(d.chapter || ''),
+              title: String(d.title || ''),
+              date: String(d.date || ''),
+              description: String(d.description || ''),
+              icon: String(d.icon || 'Star'),
+            };
+          });
+          list.sort((a, b) => b.date.localeCompare(a.date));
+          setChronicles(list);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, `classrooms/${cid}/chronicles`)
+      )
+    );
 
-  const handleAddMarketItem = (newItem: Omit<MarketItem, 'id'>) => {
-    setMarketItems([...marketItems, { ...newItem, id: 'm_' + Date.now() }]);
-  };
+    // 10. Expeditions
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'classrooms', cid, 'expeditions'), limit(30)),
+        (snap) => {
+          const list: Expedition[] = snap.docs.map((docSnap) => {
+            const d = docSnap.data();
+            return {
+              id: docSnap.id,
+              title: String(d.title || ''),
+              goalName: String(d.goalName || ''),
+              currentCount: Number(d.currentCount) || 0,
+              targetCount: Number(d.targetCount) || 1,
+              rewardDesc: String(d.rewardDesc || ''),
+              isCompleted: Boolean(d.isCompleted),
+            };
+          });
+          setExpeditions(list);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, `classrooms/${cid}/expeditions`)
+      )
+    );
 
-  const handleUpdateMarketItem = (itemId: string, updated: Partial<MarketItem>) => {
-    setMarketItems(marketItems.map((m) => (m.id === itemId ? { ...m, ...updated } : m)));
-  };
-
-  const handleDeleteMarketItem = (itemId: string) => {
-    setMarketItems(marketItems.filter((m) => m.id !== itemId));
-  };
-
-  // --- Laws & Petitions (학급 회의 & 규칙) Handlers ---
-  const handleVoteLaw = (lawId: string, isYes: boolean) => {
-    setLaws(laws.map((l) => {
-      if (l.id === lawId) {
-        return {
-          ...l,
-          votesYes: isYes ? l.votesYes + 1 : l.votesYes,
-          votesNo: !isYes ? l.votesNo + 1 : l.votesNo,
-        };
-      }
-      return l;
-    }));
-  };
-
-  const handleAddLaw = (newLaw: Omit<Law, 'id' | 'votesYes' | 'votesNo' | 'status'>) => {
-    setLaws([...laws, { ...newLaw, id: 'l_' + Date.now(), votesYes: 1, votesNo: 0, status: 'active' }]);
-    addCastleExp(30);
-  };
-
-  const handleDeleteLaw = (lawId: string) => {
-    setLaws(laws.filter((l) => l.id !== lawId));
-  };
-
-  const handleAddPetition = (newPetition: Omit<Petition, 'id' | 'status' | 'createdAt'>) => {
-    const dateStr = new Date().toISOString().split('T')[0];
-    setPetitions([...petitions, { ...newPetition, id: 'p_' + Date.now(), status: 'review', createdAt: dateStr }]);
-  };
-
-  const handleReplyPetition = (petitionId: string, response: string, markApproved: boolean) => {
-    setPetitions(petitions.map((p) => (
-      p.id === petitionId
-        ? { ...p, response, status: markApproved ? 'approved' : p.status }
-        : p
-    )));
-  };
-
-  const handleDeletePetition = (petitionId: string) => {
-    setPetitions(petitions.filter((p) => p.id !== petitionId));
-  };
-
-  // --- Quests & Badge Catalog (오늘의 미션 & 칭찬 도감) Handlers ---
-  const handleCompleteQuest = (questId: string, studentId: string) => {
-    const quest = quests.find((q) => q.id === questId);
-    if (!quest || quest.participants.includes(studentId)) return;
-
-    setQuests(quests.map((q) => (q.id === questId ? { ...q, participants: [...q.participants, studentId] } : q)));
-    setStudents(students.map((s) => (
-      s.id === studentId ? { ...s, gold: s.gold + quest.rewardGold, xp: s.xp + quest.rewardXp } : s
-    )));
-    addCastleExp(quest.rewardXp);
-  };
-
-  const handleAddQuest = (newQuest: Omit<Quest, 'id' | 'completed' | 'participants'>) => {
-    setQuests([...quests, { ...newQuest, id: 'q_' + Date.now(), completed: false, participants: [] }]);
-  };
-
-  const handleUpdateQuest = (questId: string, updated: Partial<Quest>) => {
-    setQuests(quests.map((q) => (q.id === questId ? { ...q, ...updated } : q)));
-  };
-
-  const handleDeleteQuest = (questId: string) => {
-    setQuests(quests.filter((q) => q.id !== questId));
-  };
-
-  const handleResetQuestParticipants = (questId: string) => {
-    setQuests(quests.map((q) => (q.id === questId ? { ...q, participants: [], completed: false } : q)));
-  };
-
-  const handleAddBadgeItem = (newBadge: Omit<BadgeItem, 'id'>) => {
-    setBadges([...badges, { ...newBadge, id: 'b_' + Date.now() }]);
-  };
-
-  const handleUpdateBadgeItem = (badgeId: string, updated: Partial<BadgeItem>) => {
-    setBadges(badges.map((b) => (b.id === badgeId ? { ...b, ...updated } : b)));
-  };
-
-  const handleDeleteBadgeItem = (badgeId: string) => {
-    setBadges(badges.filter((b) => b.id !== badgeId));
-  };
-
-  // --- Expeditions (우리 반 공동 목표) & Chronicles (학급 일지) Handlers ---
-  const handleAddExpeditionProgress = (expId: string, amount: number) => {
-    setExpeditions(expeditions.map((e) => {
-      if (e.id === expId) {
-        const newCount = Math.max(0, Math.min(e.targetCount, e.currentCount + amount));
-        return { ...e, currentCount: newCount, isCompleted: newCount >= e.targetCount };
-      }
-      return e;
-    }));
-    if (amount > 0) addCastleExp(40);
-  };
-
-  const handleAddExpedition = (newExp: Omit<Expedition, 'id' | 'currentCount' | 'isCompleted'>) => {
-    setExpeditions([
-      ...expeditions,
-      { ...newExp, id: 'e_' + Date.now(), currentCount: 0, isCompleted: false },
-    ]);
-  };
-
-  const handleUpdateExpedition = (expId: string, updated: Partial<Expedition>) => {
-    setExpeditions(expeditions.map((e) => (e.id === expId ? { ...e, ...updated } : e)));
-  };
-
-  const handleDeleteExpedition = (expId: string) => {
-    setExpeditions(expeditions.filter((e) => e.id !== expId));
-  };
-
-  const handleAddChronicle = (entry: Omit<Chronicle, 'id'>) => {
-    setChronicles([{ ...entry, id: 'c_' + Date.now() }, ...chronicles]);
-  };
-
-  const handleDeleteChronicle = (id: string) => {
-    setChronicles(chronicles.filter((c) => c.id !== id));
-  };
-
-  // --- Students & Points Handlers ---
-  const handleAddGoldToAll = (amount: number) => {
-    setStudents(students.map((s) => ({ ...s, gold: s.gold + amount })));
-  };
-
-  const handleAddGoldToStudent = (studentId: string, amount: number) => {
-    setStudents(students.map((s) => (s.id === studentId ? { ...s, gold: s.gold + amount } : s)));
-  };
-
-  const handleAddStudent = (name: string, nickname: string, studentNo: number) => {
-    const id = 's_' + Date.now();
-    const newStudent: Student = {
-      id,
-      studentNo,
-      name,
-      nickname,
-      gold: 0,
-      savings: 0,
-      jobId: null,
-      badges: [],
-      xp: 0,
+    return () => {
+      unsubs.forEach((u) => u());
     };
-    setStudents([...students, newStudent]);
-    if (!currentStudentId) setCurrentStudentId(id);
-  };
+  }, [authReady, uid, activeClassroomId]);
 
-  const handleDeleteStudent = (studentId: string) => {
-    setStudents(students.filter((s) => s.id !== studentId));
-    setJobs(jobs.map((j) => (j.assignedStudentId === studentId ? { ...j, assignedStudentId: null } : j)));
-  };
+  // Show Google Login or Classroom Selection Gate when not in a classroom
+  if (!authReady || !user || !activeClassroomId) {
+    return (
+      <ClassroomGate
+        user={user}
+        authReady={authReady}
+        classrooms={classrooms}
+        loadingClassrooms={loadingClassrooms}
+        onSelectClassroom={(cid) => {
+          setActiveClassroomId(cid);
+          const selected = classrooms.find((c) => c.id === cid);
+          setRole(selected?.isOwner ? 'teacher' : 'student');
+          if (user) {
+            svc.setLastClassroomId(user.uid, cid).catch(() => {});
+          }
+        }}
+        onClassroomsChanged={async () => {
+          if (user) await refreshClassrooms(user);
+        }}
+      />
+    );
+  }
 
-  // --- Template Export / Import & New Class Reset ---
+  // Logged-in student sees ONLY their own member record; owner previewing student view can pick any student
+  const currentStudent = isClassroomOwner
+    ? students.find((s) => s.id === currentStudentId) || students[0] || null
+    : students.find((s) => s.id === user.uid) || null;
+
+  const effectiveRole: Role = isClassroomOwner ? role : 'student';
+
+  // Template export helper
   const handleExportTemplate = (): ClassTemplateBundle => ({
     version: 1,
     exportedAt: new Date().toISOString(),
@@ -406,140 +419,34 @@ export default function App() {
     laws: laws.map(({ category, title, content, proposedBy }) => ({ category, title, content, proposedBy })),
   });
 
-  const handleImportTemplate = (bundle: ClassTemplateBundle) => {
-    const stamp = Date.now();
-    setKingdom({
-      ...initialKingdomInfo,
-      name: bundle.kingdom.name || initialKingdomInfo.name,
-      slogan: bundle.kingdom.slogan || initialKingdomInfo.slogan,
-      notice: bundle.kingdom.notice || initialKingdomInfo.notice,
-      castleMaxExp: Number(bundle.kingdom.castleMaxExp) || 300,
-      kingType: bundle.kingdom.kingType || 'constitution',
-      kingName: bundle.kingdom.kingName || initialKingdomInfo.kingName,
-      castleLevel: 1,
-      castleExp: 0,
-      treasuryGold: 0,
-    });
-    if (Array.isArray(bundle.jobs)) {
-      setJobs(
-        bundle.jobs.map((j, idx) => ({
-          id: `j_${stamp}_${idx}`,
-          title: j.title,
-          department: j.department || '학급자치부',
-          description: j.description || '',
-          icon: j.icon || 'Award',
-          assignedStudentId: null,
-          applicants: [],
-        }))
-      );
-    }
-    if (Array.isArray(bundle.marketItems)) {
-      setMarketItems(
-        bundle.marketItems.map((m, idx) => ({
-          id: `m_${stamp}_${idx}`,
-          name: m.name,
-          description: m.description || '',
-          price: Number(m.price) || 100,
-          stock: Number(m.stock) || 5,
-          category: m.category || 'privilege',
-          icon: m.icon || 'Gift',
-        }))
-      );
-    }
-    if (Array.isArray(bundle.quests)) {
-      setQuests(
-        bundle.quests.map((q, idx) => ({
-          id: `q_${stamp}_${idx}`,
-          title: q.title,
-          rewardGold: Number(q.rewardGold) || 50,
-          rewardXp: Number(q.rewardXp) || 20,
-          type: q.type || 'daily',
-          completed: false,
-          participants: [],
-        }))
-      );
-    }
-    if (Array.isArray(bundle.expeditions)) {
-      setExpeditions(
-        bundle.expeditions.map((e, idx) => ({
-          id: `e_${stamp}_${idx}`,
-          title: e.title,
-          goalName: e.goalName || e.title,
-          currentCount: 0,
-          targetCount: Math.max(1, Number(e.targetCount) || 20),
-          rewardDesc: e.rewardDesc || '학급 공동 보상',
-          isCompleted: false,
-        }))
-      );
-    }
-    if (Array.isArray(bundle.badges)) {
-      setBadges(
-        bundle.badges.map((b, idx) => ({
-          id: `b_${stamp}_${idx}`,
-          name: b.name,
-          desc: b.desc || '',
-          icon: b.icon || '🏅',
-        }))
-      );
-    }
-    if (Array.isArray(bundle.laws)) {
-      setLaws(
-        bundle.laws.map((l, idx) => ({
-          id: `l_${stamp}_${idx}`,
-          category: l.category || 'rule',
-          title: l.title,
-          content: l.content || '',
-          proposedBy: l.proposedBy || '담임선생님',
-          votesYes: 0,
-          votesNo: 0,
-          status: 'active',
-        }))
-      );
-    }
-  };
-
-  const handleStartNewClassKeepSettings = () => {
-    setKingdom((prev) => ({
-      ...prev,
-      castleLevel: 1,
-      castleExp: 0,
-      treasuryGold: 0,
-    }));
-    setStudents([]);
-    setJobs(jobs.map((j) => ({ ...j, assignedStudentId: null, applicants: [] })));
-    setQuests(quests.map((q) => ({ ...q, completed: false, participants: [] })));
-    setExpeditions(expeditions.map((e) => ({ ...e, currentCount: 0, isCompleted: false })));
-    setLaws(laws.map((l) => ({ ...l, votesYes: 0, votesNo: 0 })));
-    setPetitions([]);
-    setChronicles([]);
-    setCurrentStudentId('');
-  };
-
-  const handleResetAll = () => {
-    setKingdom(initialKingdomInfo);
-    setStudents(initialStudents);
-    setJobs(initialJobs);
-    setMarketItems(initialMarketItems);
-    setLaws(initialLaws);
-    setPetitions(initialPetitions);
-    setQuests(initialQuests);
-    setBadges(initialBadges);
-    setChronicles(initialChronicles);
-    setExpeditions(initialExpeditions);
-    setCurrentStudentId('');
-  };
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-purple-50 via-pink-50 to-sky-50 text-purple-950 flex flex-col font-sans">
       <Header
         kingdom={kingdom}
-        role={role}
-        setRole={setRole}
+        joinCode={joinCode}
+        isClassroomOwner={isClassroomOwner}
+        role={effectiveRole}
+        setRole={(nextRole) => {
+          if (isClassroomOwner) setRole(nextRole);
+        }}
         currentStudent={currentStudent}
         setCurrentStudentId={setCurrentStudentId}
         students={students}
+        userDisplayName={user.displayName || user.email || '사용자'}
         onOpenTeacherModal={() => setIsTeacherModalOpen(true)}
-        onRequireTeacherAuth={() => setIsTeacherAuthOpen(true)}
+        onRequireTeacherAuth={() => {
+          if (!isClassroomOwner) return;
+          if (role === 'teacher') {
+            setIsTeacherModalOpen(true);
+          } else {
+            setIsTeacherAuthOpen(true);
+          }
+        }}
+        onSwitchClassroom={() => {
+          setActiveClassroomId(null);
+          refreshClassrooms(user);
+        }}
+        onSignOut={() => signOut(auth)}
       />
 
       {/* Main Navigation Tabs */}
@@ -589,14 +496,17 @@ export default function App() {
             chronicles={chronicles}
             expeditions={expeditions}
             students={students}
-            role={role}
-            onUpdateKingdom={(updated) => setKingdom({ ...kingdom, ...updated })}
-            onAddExpeditionProgress={handleAddExpeditionProgress}
-            onAddExpedition={handleAddExpedition}
-            onUpdateExpedition={handleUpdateExpedition}
-            onDeleteExpedition={handleDeleteExpedition}
-            onAddChronicle={handleAddChronicle}
-            onDeleteChronicle={handleDeleteChronicle}
+            role={effectiveRole}
+            onUpdateKingdom={(updated) => svc.updateClassroomInfo(activeClassroomId, updated, joinCode)}
+            onAddExpeditionProgress={(expId, amount) => {
+              const exp = expeditions.find((e) => e.id === expId);
+              if (exp) svc.adjustExpeditionProgress(activeClassroomId, exp, kingdom, amount);
+            }}
+            onAddExpedition={(exp) => svc.addExpedition(activeClassroomId, exp)}
+            onUpdateExpedition={(expId, updated) => svc.updateExpedition(activeClassroomId, expId, updated)}
+            onDeleteExpedition={(expId) => svc.deleteExpedition(activeClassroomId, expId)}
+            onAddChronicle={(entry) => svc.addChronicle(activeClassroomId, entry)}
+            onDeleteChronicle={(id) => svc.deleteChronicle(activeClassroomId, id)}
           />
         )}
 
@@ -606,14 +516,23 @@ export default function App() {
             badges={badges}
             students={students}
             currentStudent={currentStudent}
-            role={role}
-            onApplyJob={handleApplyJob}
-            onAssignJob={handleAssignJob}
-            onAddJob={handleAddJob}
-            onUpdateJob={handleUpdateJob}
-            onDeleteJob={handleDeleteJob}
-            onAddBadge={handleAddBadge}
-            onRemoveBadge={handleRemoveBadge}
+            role={effectiveRole}
+            onApplyJob={(jobId, studentId) => {
+              const job = jobs.find((j) => j.id === jobId);
+              if (job) svc.applyForJob(activeClassroomId, job, isClassroomOwner ? studentId : user.uid);
+            }}
+            onAssignJob={(jobId, studentId) => svc.assignJob(activeClassroomId, jobId, studentId, students)}
+            onAddJob={(job) => svc.addJob(activeClassroomId, job)}
+            onUpdateJob={(jobId, updated) => svc.updateJob(activeClassroomId, jobId, updated)}
+            onDeleteJob={(jobId) => svc.deleteJob(activeClassroomId, jobId, students)}
+            onAddBadge={(studentId, badgeName) => {
+              const student = students.find((s) => s.id === studentId);
+              if (student) svc.addStudentBadge(activeClassroomId, student, badgeName);
+            }}
+            onRemoveBadge={(studentId, badgeName) => {
+              const student = students.find((s) => s.id === studentId);
+              if (student) svc.removeStudentBadge(activeClassroomId, student, badgeName);
+            }}
           />
         )}
 
@@ -622,14 +541,24 @@ export default function App() {
             students={students}
             marketItems={marketItems}
             currentStudent={currentStudent}
-            role={role}
-            onBuyItem={handleBuyItem}
-            onDeposit={handleDeposit}
-            onWithdraw={handleWithdraw}
-            onBulkPaySalary={handleBulkPaySalary}
-            onAddMarketItem={handleAddMarketItem}
-            onUpdateMarketItem={handleUpdateMarketItem}
-            onDeleteMarketItem={handleDeleteMarketItem}
+            role={effectiveRole}
+            onBuyItem={(itemId, studentId) => {
+              const item = marketItems.find((m) => m.id === itemId);
+              const student = students.find((s) => s.id === studentId);
+              if (item && student) svc.buyMarketItem(activeClassroomId, item, student);
+            }}
+            onDeposit={(studentId, amount) => {
+              const student = students.find((s) => s.id === studentId);
+              if (student) svc.depositOrWithdraw(activeClassroomId, student, amount, 'deposit');
+            }}
+            onWithdraw={(studentId, amount) => {
+              const student = students.find((s) => s.id === studentId);
+              if (student) svc.depositOrWithdraw(activeClassroomId, student, amount, 'withdraw');
+            }}
+            onBulkPaySalary={(amount) => svc.bulkPayStudents(activeClassroomId, students, kingdom, amount, true)}
+            onAddMarketItem={(item) => svc.addMarketItem(activeClassroomId, item)}
+            onUpdateMarketItem={(itemId, updated) => svc.updateMarketItem(activeClassroomId, itemId, updated)}
+            onDeleteMarketItem={(itemId) => svc.deleteMarketItem(activeClassroomId, itemId)}
           />
         )}
 
@@ -637,14 +566,19 @@ export default function App() {
           <LawsView
             laws={laws}
             petitions={petitions}
-            role={role}
+            role={effectiveRole}
             currentStudent={currentStudent}
-            onVoteLaw={handleVoteLaw}
-            onAddLaw={handleAddLaw}
-            onDeleteLaw={handleDeleteLaw}
-            onAddPetition={handleAddPetition}
-            onReplyPetition={handleReplyPetition}
-            onDeletePetition={handleDeletePetition}
+            onVoteLaw={(lawId, isYes) => {
+              const law = laws.find((l) => l.id === lawId);
+              if (law) svc.voteLaw(activeClassroomId, law, user.uid, isYes);
+            }}
+            onAddLaw={(law) => svc.addLaw(activeClassroomId, user.uid, kingdom, law)}
+            onDeleteLaw={(lawId) => svc.deleteLaw(activeClassroomId, lawId)}
+            onAddPetition={(petition) => svc.addPetition(activeClassroomId, user.uid, petition)}
+            onReplyPetition={(petitionId, response, markApproved) =>
+              svc.replyPetition(activeClassroomId, petitionId, response, markApproved)
+            }
+            onDeletePetition={(petitionId) => svc.deletePetition(activeClassroomId, petitionId)}
           />
         )}
 
@@ -654,46 +588,99 @@ export default function App() {
             badges={badges}
             students={students}
             currentStudent={currentStudent}
-            role={role}
-            onCompleteQuest={handleCompleteQuest}
-            onAddQuest={handleAddQuest}
-            onUpdateQuest={handleUpdateQuest}
-            onDeleteQuest={handleDeleteQuest}
-            onResetQuestParticipants={handleResetQuestParticipants}
-            onAddBadgeItem={handleAddBadgeItem}
-            onUpdateBadgeItem={handleUpdateBadgeItem}
-            onDeleteBadgeItem={handleDeleteBadgeItem}
+            role={effectiveRole}
+            onCompleteQuest={(questId, studentId) => {
+              const quest = quests.find((q) => q.id === questId);
+              const student = students.find((s) => s.id === studentId);
+              if (quest && student) svc.completeQuest(activeClassroomId, quest, student, kingdom);
+            }}
+            onAddQuest={(q) => svc.addQuest(activeClassroomId, q)}
+            onUpdateQuest={(questId, updated) => svc.updateQuest(activeClassroomId, questId, updated)}
+            onDeleteQuest={(questId) => svc.deleteQuest(activeClassroomId, questId)}
+            onResetQuestParticipants={(questId) =>
+              svc.updateQuest(activeClassroomId, questId, { participants: [], completed: false })
+            }
+            onAddBadgeItem={(badge) => svc.addBadgeCatalogItem(activeClassroomId, badge)}
+            onUpdateBadgeItem={(badgeId, updated) => svc.updateBadgeCatalogItem(activeClassroomId, badgeId, updated)}
+            onDeleteBadgeItem={(badgeId) => svc.deleteBadgeCatalogItem(activeClassroomId, badgeId)}
           />
         )}
       </main>
 
-      {/* Teacher Password Auth Modal */}
-      <TeacherAuthModal
-        isOpen={isTeacherAuthOpen}
-        onClose={() => setIsTeacherAuthOpen(false)}
-        onSuccess={() => {
-          setIsTeacherAuthOpen(false);
-          setRole('teacher');
-          setIsTeacherModalOpen(true);
-        }}
-      />
+      {/* Teacher Password Auth Modal (for owner returning from Student preview on shared PC) */}
+      {isClassroomOwner && (
+        <TeacherAuthModal
+          isOpen={isTeacherAuthOpen}
+          onClose={() => setIsTeacherAuthOpen(false)}
+          onSuccess={() => {
+            setIsTeacherAuthOpen(false);
+            setRole('teacher');
+            setIsTeacherModalOpen(true);
+          }}
+        />
+      )}
 
       {/* Teacher Modal */}
-      <TeacherModal
-        isOpen={isTeacherModalOpen}
-        onClose={() => setIsTeacherModalOpen(false)}
-        students={students}
-        kingdom={kingdom}
-        onUpdateKingdom={(updated) => setKingdom({ ...kingdom, ...updated })}
-        onAddGoldToAll={handleAddGoldToAll}
-        onAddGoldToStudent={handleAddGoldToStudent}
-        onAddStudent={handleAddStudent}
-        onDeleteStudent={handleDeleteStudent}
-        onExportTemplate={handleExportTemplate}
-        onImportTemplate={handleImportTemplate}
-        onStartNewClassKeepSettings={handleStartNewClassKeepSettings}
-        onResetAll={handleResetAll}
-      />
+      {isClassroomOwner && (
+        <TeacherModal
+          isOpen={isTeacherModalOpen}
+          onClose={() => setIsTeacherModalOpen(false)}
+          joinCode={joinCode}
+          students={students}
+          kingdom={kingdom}
+          onUpdateKingdom={(updated) => svc.updateClassroomInfo(activeClassroomId, updated, joinCode)}
+          onAddGoldToAll={(amount) => svc.bulkPayStudents(activeClassroomId, students, kingdom, amount, false)}
+          onAddGoldToStudent={(studentId, amount) => {
+            const student = students.find((s) => s.id === studentId);
+            if (student) svc.adjustStudentGold(activeClassroomId, student, amount);
+          }}
+          onAddStudent={(name, nickname, studentNo) =>
+            svc.addManualStudent(activeClassroomId, name, nickname, studentNo)
+          }
+          onDeleteStudent={(studentId) => svc.deleteMember(activeClassroomId, studentId, jobs)}
+          onExportTemplate={handleExportTemplate}
+          onImportTemplate={(bundle) =>
+            svc.importTemplateToClassroom(
+              activeClassroomId,
+              user.uid,
+              bundle,
+              jobs,
+              marketItems,
+              quests,
+              badges,
+              expeditions,
+              laws
+            )
+          }
+          onStartNewClassKeepSettings={() =>
+            svc.startNewClassKeepSettings(
+              activeClassroomId,
+              students,
+              jobs,
+              quests,
+              expeditions,
+              laws,
+              petitions,
+              chronicles
+            )
+          }
+          onResetAll={() =>
+            svc.resetClassroomToFactoryDefault(
+              activeClassroomId,
+              user.uid,
+              students,
+              jobs,
+              marketItems,
+              quests,
+              badges,
+              expeditions,
+              laws,
+              petitions,
+              chronicles
+            )
+          }
+        />
+      )}
     </div>
   );
 }

@@ -1,10 +1,11 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Student, KingdomInfo, ClassTemplateBundle } from '../types';
-import { X, Shield, Plus, Trash2, KeyRound, RotateCcw, Download, Upload, RefreshCw } from 'lucide-react';
+import { X, Shield, Plus, Trash2, KeyRound, RotateCcw, Download, Upload, RefreshCw, Copy, Check } from 'lucide-react';
 
 interface TeacherModalProps {
   isOpen: boolean;
   onClose: () => void;
+  joinCode: string;
   students: Student[];
   kingdom: KingdomInfo;
   onUpdateKingdom: (updated: Partial<KingdomInfo>) => void;
@@ -21,6 +22,7 @@ interface TeacherModalProps {
 export const TeacherModal: React.FC<TeacherModalProps> = ({
   isOpen,
   onClose,
+  joinCode,
   students,
   kingdom,
   onUpdateKingdom,
@@ -33,6 +35,14 @@ export const TeacherModal: React.FC<TeacherModalProps> = ({
   onStartNewClassKeepSettings,
   onResetAll,
 }) => {
+  // Local draft state for class settings (saves on button click, never per keystroke!)
+  const [nameDraft, setNameDraft] = useState(kingdom.name);
+  const [sloganDraft, setSloganDraft] = useState(kingdom.slogan);
+  const [maxExpDraft, setMaxExpDraft] = useState(String(kingdom.castleMaxExp));
+  const [infoSaved, setInfoSaved] = useState(false);
+
+  const [copiedCode, setCopiedCode] = useState(false);
+
   const [allGoldAmount, setAllGoldAmount] = useState('100');
   const [selectedStudentId, setSelectedStudentId] = useState(students[0]?.id || '');
   const [individualGoldAmount, setIndividualGoldAmount] = useState('50');
@@ -56,6 +66,15 @@ export const TeacherModal: React.FC<TeacherModalProps> = ({
   // Full reset confirmation state
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetDone, setResetDone] = useState('');
+
+  useEffect(() => {
+    if (isOpen) {
+      setNameDraft(kingdom.name);
+      setSloganDraft(kingdom.slogan);
+      setMaxExpDraft(String(kingdom.castleMaxExp));
+      setNewStudentNo(students.length + 1);
+    }
+  }, [isOpen, kingdom.name, kingdom.slogan, kingdom.castleMaxExp, students.length]);
 
   if (!isOpen) return null;
 
@@ -90,7 +109,7 @@ export const TeacherModal: React.FC<TeacherModalProps> = ({
           throw new Error('올바른 학급 설정 템플릿 파일이 아닙니다.');
         }
         onImportTemplate(parsed as ClassTemplateBundle);
-        setTemplateMessage({ type: 'ok', text: '설정 템플릿을 성공적으로 불러왔습니다!' });
+        setTemplateMessage({ type: 'ok', text: '설정 템플릿을 성공적으로 불러와 클라우드에 반영했습니다!' });
         setTimeout(() => setTemplateMessage(null), 3500);
       } catch {
         setTemplateMessage({ type: 'err', text: '파일 형식이 올바르지 않습니다. 이 사이트에서 저장한 설정(.json) 파일을 선택해주세요.' });
@@ -118,10 +137,33 @@ export const TeacherModal: React.FC<TeacherModalProps> = ({
           </button>
         </div>
 
-        {/* Tip Banner */}
-        <div className="bg-amber-50/80 border border-amber-200 rounded-2xl px-4 py-3 text-xs text-amber-900 font-medium leading-relaxed">
-          <strong className="font-black">선생님 화면 활용 팁:</strong> 선생님 화면 상태에서는 각 탭(우리 반 교실, 1인 1역 역할, 저축 & 매점, 학급 회의 & 규칙, 오늘의 미션)에서 <strong>공동 목표·미션·역할·매점 쿠폰·배지 도감</strong>을 직접 추가·수정·삭제할 수 있습니다.
-        </div>
+        {/* Join Code Banner for Students */}
+        {joinCode && (
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-black text-amber-900">학생 입장용 학급 참여 코드</div>
+              <p className="text-xs text-amber-800 font-medium">
+                학생들이 구글 로그인 후 아래 6자리 코드를 입력하면 자동으로 우리 반에 입장됩니다.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="bg-white border-2 border-amber-300 text-slate-900 font-mono text-lg font-black tracking-widest px-4 py-1.5 rounded-xl">
+                {joinCode}
+              </span>
+              <button
+                onClick={() => {
+                  navigator.clipboard?.writeText(joinCode).catch(() => {});
+                  setCopiedCode(true);
+                  setTimeout(() => setCopiedCode(false), 1800);
+                }}
+                className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs px-3 py-2 rounded-xl flex items-center gap-1 shadow-xs"
+              >
+                {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedCode ? '복사됨' : '복사'}
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Section 1: Class Settings & Password Change */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -132,8 +174,8 @@ export const TeacherModal: React.FC<TeacherModalProps> = ({
                 <label className="text-xs text-purple-600 font-black block mb-1">학급 이름</label>
                 <input
                   type="text"
-                  value={kingdom.name}
-                  onChange={(e) => onUpdateKingdom({ name: e.target.value })}
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
                   className="w-full bg-white border border-purple-200 rounded-xl px-3 py-2 text-xs text-purple-900 font-black focus:outline-none"
                 />
               </div>
@@ -141,8 +183,8 @@ export const TeacherModal: React.FC<TeacherModalProps> = ({
                 <label className="text-xs text-purple-600 font-black block mb-1">급훈 (학급 슬로건)</label>
                 <input
                   type="text"
-                  value={kingdom.slogan}
-                  onChange={(e) => onUpdateKingdom({ slogan: e.target.value })}
+                  value={sloganDraft}
+                  onChange={(e) => setSloganDraft(e.target.value)}
                   className="w-full bg-white border border-purple-200 rounded-xl px-3 py-2 text-xs text-purple-900 font-black focus:outline-none"
                 />
               </div>
@@ -151,19 +193,42 @@ export const TeacherModal: React.FC<TeacherModalProps> = ({
                 <input
                   type="number"
                   min={50}
-                  value={kingdom.castleMaxExp}
-                  onChange={(e) => onUpdateKingdom({ castleMaxExp: Math.max(50, Number(e.target.value) || 300) })}
+                  value={maxExpDraft}
+                  onChange={(e) => setMaxExpDraft(e.target.value)}
                   className="w-full bg-white border border-purple-200 rounded-xl px-3 py-2 text-xs text-purple-900 font-black focus:outline-none"
                 />
+              </div>
+              <div className="flex items-center justify-between pt-1">
+                {infoSaved ? (
+                  <span className="text-xs text-emerald-600 font-black">저장되었습니다!</span>
+                ) : (
+                  <span />
+                )}
+                <button
+                  onClick={() => {
+                    onUpdateKingdom({
+                      name: nameDraft.trim() || kingdom.name,
+                      slogan: sloganDraft.trim(),
+                      castleMaxExp: Math.max(50, Number(maxExpDraft) || 300),
+                    });
+                    setInfoSaved(true);
+                    setTimeout(() => setInfoSaved(false), 2000);
+                  }}
+                  className="bg-purple-600 hover:bg-purple-500 text-white font-black text-xs px-4 py-1.5 rounded-xl shadow-xs"
+                >
+                  기본 정보 저장
+                </button>
               </div>
             </div>
           </div>
 
           <div className="bg-purple-50/70 p-4 rounded-2xl border border-purple-200 space-y-3 shadow-sm">
             <h4 className="font-black text-sm text-purple-900 flex items-center gap-1.5">
-              <KeyRound className="w-4 h-4 text-amber-600" /> 선생님 비밀번호 변경
+              <KeyRound className="w-4 h-4 text-amber-600" /> 화면 잠금 비밀번호 변경
             </h4>
-            <p className="text-xs text-purple-600 font-medium">선생님 화면 진입 비밀번호를 변경합니다. (4~6자리)</p>
+            <p className="text-xs text-purple-600 font-medium">
+              교실 공용 PC에서 학생 화면 미리보기 후 선생님 화면으로 돌아올 때 사용하는 비밀번호를 변경합니다. (4~6자리)
+            </p>
             <div className="flex gap-2">
               <input
                 type="password"
@@ -191,13 +256,14 @@ export const TeacherModal: React.FC<TeacherModalProps> = ({
           </div>
         </div>
 
-        {/* Section 2: Student Roster Management (Add / Delete) */}
+        {/* Section 2: Student Roster Management */}
         <div className="bg-purple-50/70 p-4 rounded-2xl border border-purple-200 space-y-3 shadow-sm">
           <h4 className="font-black text-sm text-purple-900 flex items-center justify-between">
             <span>우리 반 학생 명단 관리 (총 {students.length}명)</span>
+            <span className="text-[11px] text-purple-500 font-medium">참여 코드로 입장한 학생도 자동 표시됩니다</span>
           </h4>
 
-          {/* Add Student Form */}
+          {/* Add Student Form (for students without Google accounts) */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-2 bg-white p-3 rounded-xl border border-purple-200">
             <input
               type="number"
@@ -210,7 +276,7 @@ export const TeacherModal: React.FC<TeacherModalProps> = ({
               type="text"
               value={newStudentName}
               onChange={(e) => setNewStudentName(e.target.value)}
-              placeholder="학생 이름 (예: 김민준)"
+              placeholder="학생 이름 (직접 추가)"
               className="bg-purple-50 border border-purple-200 rounded-xl px-3 py-2 text-xs text-purple-900 font-black focus:outline-none"
             />
             <input
@@ -239,11 +305,10 @@ export const TeacherModal: React.FC<TeacherModalProps> = ({
             </button>
           </div>
 
-          {/* Students List Scrollable */}
           <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
             {students.length === 0 ? (
               <div className="text-center py-4 text-xs text-purple-400 font-medium">
-                등록된 학생이 없습니다. 위에서 학생을 추가해주세요.
+                등록된 학생이 없습니다. 학생들이 참여 코드로 입장하거나 위에서 직접 추가해 주세요.
               </div>
             ) : (
               students.map((s) => (
@@ -368,7 +433,6 @@ export const TeacherModal: React.FC<TeacherModalProps> = ({
 
         {/* Section 6: New Class Reset vs Full Reset */}
         <div className="space-y-3">
-          {/* Keep teacher settings, clear student data for new year */}
           <div className="bg-amber-50/70 p-4 rounded-2xl border border-amber-200 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h4 className="font-black text-sm text-amber-950 flex items-center gap-1.5">
@@ -409,7 +473,6 @@ export const TeacherModal: React.FC<TeacherModalProps> = ({
             )}
           </div>
 
-          {/* Complete factory reset */}
           <div className="bg-rose-50/70 p-4 rounded-2xl border border-rose-200 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h4 className="font-black text-sm text-rose-900 flex items-center gap-1.5">

@@ -1,0 +1,252 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile storing email, display name, and joined classroom IDs",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "joinedClassroomIds": { "type": "array", "description": "List of classroom IDs this user belongs to (max 20)" },
+        "lastClassroomId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "joinedClassroomIds", "createdAt", "updatedAt"]
+    },
+    "JoinCode": {
+      "title": "JoinCode",
+      "description": "Lookup document mapping a 6-character classroom join code to a classroom ID",
+      "type": "object",
+      "properties": {
+        "classroomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["classroomId", "ownerId", "className", "createdAt"]
+    },
+    "Classroom": {
+      "title": "Classroom",
+      "description": "A school classroom managed by a teacher and joined by students",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "joinCode": { "type": "string", "minLength": 6, "maxLength": 12, "pattern": "^[A-Z0-9]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "slogan": { "type": "string", "maxLength": 200 },
+        "notice": { "type": "string", "maxLength": 500 },
+        "castleLevel": { "type": "integer" },
+        "castleExp": { "type": "integer" },
+        "castleMaxExp": { "type": "integer" },
+        "treasuryGold": { "type": "integer" },
+        "kingType": { "type": "string", "enum": ["constitution", "teacher"] },
+        "kingName": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "joinCode", "name", "slogan", "notice", "castleLevel", "castleExp", "castleMaxExp", "treasuryGold", "kingType", "kingName", "createdAt", "updatedAt"]
+    },
+    "ClassMember": {
+      "title": "ClassMember",
+      "description": "A teacher or student member within a classroom (no PII emails stored)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["teacher", "student"] },
+        "studentNo": { "type": "integer" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "nickname": { "type": "string", "maxLength": 50 },
+        "gold": { "type": "integer" },
+        "savings": { "type": "integer" },
+        "jobId": { "type": "string", "maxLength": 128 },
+        "badges": { "type": "array", "description": "Awarded praise badge names (max 50)" },
+        "xp": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["role", "studentNo", "name", "nickname", "gold", "savings", "badges", "xp", "createdAt", "updatedAt"]
+    },
+    "Job": {
+      "title": "Job",
+      "description": "1인 1역 classroom role",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "department": { "type": "string", "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 200 },
+        "icon": { "type": "string", "maxLength": 30 },
+        "assignedStudentId": { "type": "string", "maxLength": 128 },
+        "applicants": { "type": "array", "description": "Applicant member IDs (max 50)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "department", "description", "icon", "applicants", "createdAt", "updatedAt"]
+    },
+    "MarketItem": {
+      "title": "MarketItem",
+      "description": "Class store coupon or reward item",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 240 },
+        "price": { "type": "integer" },
+        "stock": { "type": "integer" },
+        "category": { "type": "string", "enum": ["privilege", "goods", "event"] },
+        "icon": { "type": "string", "maxLength": 30 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "price", "stock", "category", "icon", "createdAt", "updatedAt"]
+    },
+    "Law": {
+      "title": "Law",
+      "description": "Classroom rule and meeting voting item",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "enum": ["constitution", "rule", "custom"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "proposedBy": { "type": "string", "maxLength": 80 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "votesYes": { "type": "integer" },
+        "votesNo": { "type": "integer" },
+        "voterUids": { "type": "array", "description": "UIDs who have voted (max 50)" },
+        "status": { "type": "string", "enum": ["active", "pending", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["category", "title", "content", "proposedBy", "authorUid", "votesYes", "votesNo", "voterUids", "status", "createdAt", "updatedAt"]
+    },
+    "Petition": {
+      "title": "Petition",
+      "description": "Classroom suggestion box item",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 800 },
+        "author": { "type": "string", "maxLength": 60 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isAnonymous": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["review", "approved", "rejected"] },
+        "response": { "type": "string", "maxLength": 500 },
+        "createdDate": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "content", "author", "authorUid", "isAnonymous", "status", "createdDate", "createdAt", "updatedAt"]
+    },
+    "Quest": {
+      "title": "Quest",
+      "description": "Daily, weekly, or special classroom mission",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "rewardGold": { "type": "integer" },
+        "rewardXp": { "type": "integer" },
+        "type": { "type": "string", "enum": ["daily", "weekly", "class"] },
+        "completed": { "type": "boolean" },
+        "participants": { "type": "array", "description": "Member IDs who completed this mission (max 50)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "rewardGold", "rewardXp", "type", "completed", "participants", "createdAt", "updatedAt"]
+    },
+    "BadgeItem": {
+      "title": "BadgeItem",
+      "description": "Customizable classroom praise badge catalog item",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "desc": { "type": "string", "maxLength": 120 },
+        "icon": { "type": "string", "maxLength": 16 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "desc", "icon", "createdAt", "updatedAt"]
+    },
+    "Chronicle": {
+      "title": "Chronicle",
+      "description": "Classroom journal / memory timeline entry",
+      "type": "object",
+      "properties": {
+        "chapter": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "date": { "type": "string", "maxLength": 20 },
+        "description": { "type": "string", "maxLength": 500 },
+        "icon": { "type": "string", "maxLength": 30 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chapter", "title", "date", "description", "icon", "createdAt", "updatedAt"]
+    },
+    "Expedition": {
+      "title": "Expedition",
+      "description": "Shared classroom goal / challenge",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "goalName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "currentCount": { "type": "integer" },
+        "targetCount": { "type": "integer" },
+        "rewardDesc": { "type": "string", "maxLength": 200 },
+        "isCompleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "goalName", "currentCount", "targetCount", "rewardDesc", "isCompleted", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile with email and joined classrooms"
+    },
+    "/joinCodes/{code}": {
+      "schema": { "$ref": "#/entities/JoinCode" },
+      "description": "Join code lookup document for entering a classroom"
+    },
+    "/classrooms/{classroomId}": {
+      "schema": { "$ref": "#/entities/Classroom" },
+      "description": "Main classroom metadata and growth state"
+    },
+    "/classrooms/{classroomId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/ClassMember" },
+      "description": "Teacher and student members in a classroom"
+    },
+    "/classrooms/{classroomId}/jobs/{jobId}": {
+      "schema": { "$ref": "#/entities/Job" },
+      "description": "1인 1역 classroom roles"
+    },
+    "/classrooms/{classroomId}/marketItems/{itemId}": {
+      "schema": { "$ref": "#/entities/MarketItem" },
+      "description": "Class store coupons and rewards"
+    },
+    "/classrooms/{classroomId}/laws/{lawId}": {
+      "schema": { "$ref": "#/entities/Law" },
+      "description": "Class rules and voting records"
+    },
+    "/classrooms/{classroomId}/petitions/{petitionId}": {
+      "schema": { "$ref": "#/entities/Petition" },
+      "description": "Classroom suggestion box entries"
+    },
+    "/classrooms/{classroomId}/quests/{questId}": {
+      "schema": { "$ref": "#/entities/Quest" },
+      "description": "Daily, weekly, and special missions"
+    },
+    "/classrooms/{classroomId}/badges/{badgeId}": {
+      "schema": { "$ref": "#/entities/BadgeItem" },
+      "description": "Praise badge catalog"
+    },
+    "/classrooms/{classroomId}/chronicles/{chronicleId}": {
+      "schema": { "$ref": "#/entities/Chronicle" },
+      "description": "Class journal entries"
+    },
+    "/classrooms/{classroomId}/expeditions/{expeditionId}": {
+      "schema": { "$ref": "#/entities/Expedition" },
+      "description": "Shared classroom goals and challenges"
+    }
+  }
+}

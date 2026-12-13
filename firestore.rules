@@ -1,0 +1,615 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Global Hardened Helpers
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && request.auth.token.email == 'karl3633@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidJoinCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 12 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isClassOwner(classroomId) {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/classrooms/$(classroomId)) &&
+        get(/databases/$(database)/documents/classrooms/$(classroomId)).data.ownerId == request.auth.uid;
+    }
+
+    function isClassMember(classroomId) {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/classrooms/$(classroomId)/members/$(request.auth.uid));
+    }
+
+    function canAccessClass(classroomId) {
+      return isClassOwner(classroomId) || isClassMember(classroomId) || isAdmin();
+    }
+
+    // Bounded string array helper (enforces max size and first-element type/size check)
+    function isBoundedStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 128));
+    }
+
+    // =========================================================================
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // =========================================================================
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'joinedClassroomIds', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'joinedClassroomIds', 'lastClassroomId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.email is string && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() <= 80 &&
+        (!('photoURL' in data) || data.photoURL == null || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+        isBoundedStringList(data.joinedClassroomIds, 20) &&
+        (!('lastClassroomId' in data) || data.lastClassroomId == null || data.lastClassroomId == '' || isValidId(data.lastClassroomId)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidJoinCodeDoc(data) {
+      return data.keys().hasAll(['classroomId', 'ownerId', 'className', 'createdAt']) &&
+        data.keys().hasOnly(['classroomId', 'ownerId', 'className', 'createdAt']) &&
+        isValidId(data.classroomId) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.className is string && data.className.size() >= 1 && data.className.size() <= 80 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidClassroom(data) {
+      return data.keys().hasAll([
+          'ownerId', 'joinCode', 'name', 'slogan', 'notice',
+          'castleLevel', 'castleExp', 'castleMaxExp', 'treasuryGold',
+          'kingType', 'kingName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'joinCode', 'name', 'slogan', 'notice',
+          'castleLevel', 'castleExp', 'castleMaxExp', 'treasuryGold',
+          'kingType', 'kingName', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidJoinCode(data.joinCode) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.slogan is string && data.slogan.size() <= 200 &&
+        data.notice is string && data.notice.size() <= 500 &&
+        data.castleLevel is int && data.castleLevel >= 1 && data.castleLevel <= 4 &&
+        data.castleExp is int && data.castleExp >= 0 && data.castleExp <= 1000000 &&
+        data.castleMaxExp is int && data.castleMaxExp >= 50 && data.castleMaxExp <= 1000000 &&
+        data.treasuryGold is int && data.treasuryGold >= 0 && data.treasuryGold <= 100000000 &&
+        (data.kingType == 'constitution' || data.kingType == 'teacher') &&
+        data.kingName is string && data.kingName.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll([
+          'role', 'studentNo', 'name', 'nickname',
+          'gold', 'savings', 'badges', 'xp', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'role', 'studentNo', 'name', 'nickname',
+          'gold', 'savings', 'jobId', 'badges', 'xp', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('uid' in data) || data.uid == null || data.uid == '' || isValidId(data.uid)) &&
+        (data.role == 'teacher' || data.role == 'student') &&
+        data.studentNo is int && data.studentNo >= 0 && data.studentNo <= 999 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 50 &&
+        data.nickname is string && data.nickname.size() <= 50 &&
+        data.gold is int && data.gold >= -1000000 && data.gold <= 10000000 &&
+        data.savings is int && data.savings >= 0 && data.savings <= 10000000 &&
+        (!('jobId' in data) || data.jobId == null || isValidId(data.jobId)) &&
+        isBoundedStringList(data.badges, 50) &&
+        data.xp is int && data.xp >= 0 && data.xp <= 10000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidJob(data) {
+      return data.keys().hasAll(['title', 'department', 'description', 'icon', 'applicants', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'department', 'description', 'icon', 'assignedStudentId', 'applicants', 'createdAt', 'updatedAt']) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+        data.department is string && data.department.size() <= 40 &&
+        data.description is string && data.description.size() <= 200 &&
+        data.icon is string && data.icon.size() <= 30 &&
+        (!('assignedStudentId' in data) || data.assignedStudentId == null || isValidId(data.assignedStudentId)) &&
+        isBoundedStringList(data.applicants, 50) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMarketItem(data) {
+      return data.keys().hasAll(['name', 'description', 'price', 'stock', 'category', 'icon', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'description', 'price', 'stock', 'category', 'icon', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.description is string && data.description.size() <= 240 &&
+        data.price is int && data.price >= 0 && data.price <= 1000000 &&
+        data.stock is int && data.stock >= 0 && data.stock <= 10000 &&
+        (data.category == 'privilege' || data.category == 'goods' || data.category == 'event') &&
+        data.icon is string && data.icon.size() <= 30 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLaw(data) {
+      return data.keys().hasAll([
+          'category', 'title', 'content', 'proposedBy', 'authorUid',
+          'votesYes', 'votesNo', 'voterUids', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'category', 'title', 'content', 'proposedBy', 'authorUid',
+          'votesYes', 'votesNo', 'voterUids', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        (data.category == 'constitution' || data.category == 'rule' || data.category == 'custom') &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 500 &&
+        data.proposedBy is string && data.proposedBy.size() <= 80 &&
+        isValidId(data.authorUid) &&
+        data.votesYes is int && data.votesYes >= 0 && data.votesYes <= 1000 &&
+        data.votesNo is int && data.votesNo >= 0 && data.votesNo <= 1000 &&
+        isBoundedStringList(data.voterUids, 50) &&
+        (data.status == 'active' || data.status == 'pending' || data.status == 'rejected') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPetition(data) {
+      return data.keys().hasAll([
+          'title', 'content', 'author', 'authorUid', 'isAnonymous',
+          'status', 'createdDate', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'content', 'author', 'authorUid', 'isAnonymous',
+          'status', 'response', 'createdDate', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 800 &&
+        data.author is string && data.author.size() <= 60 &&
+        isValidId(data.authorUid) &&
+        data.isAnonymous is bool &&
+        (data.status == 'review' || data.status == 'approved' || data.status == 'rejected') &&
+        (!('response' in data) || data.response == null || (data.response is string && data.response.size() <= 500)) &&
+        data.createdDate is string && data.createdDate.size() <= 20 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidQuest(data) {
+      return data.keys().hasAll(['title', 'rewardGold', 'rewardXp', 'type', 'completed', 'participants', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'rewardGold', 'rewardXp', 'type', 'completed', 'participants', 'createdAt', 'updatedAt']) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.rewardGold is int && data.rewardGold >= 0 && data.rewardGold <= 10000 &&
+        data.rewardXp is int && data.rewardXp >= 0 && data.rewardXp <= 10000 &&
+        (data.type == 'daily' || data.type == 'weekly' || data.type == 'class') &&
+        data.completed is bool &&
+        isBoundedStringList(data.participants, 50) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBadgeItem(data) {
+      return data.keys().hasAll(['name', 'desc', 'icon', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'desc', 'icon', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 50 &&
+        data.desc is string && data.desc.size() <= 120 &&
+        data.icon is string && data.icon.size() <= 16 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChronicle(data) {
+      return data.keys().hasAll(['chapter', 'title', 'date', 'description', 'icon', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['chapter', 'title', 'date', 'description', 'icon', 'createdAt', 'updatedAt']) &&
+        data.chapter is string && data.chapter.size() <= 40 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.date is string && data.date.size() <= 20 &&
+        data.description is string && data.description.size() <= 500 &&
+        data.icon is string && data.icon.size() <= 30 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExpedition(data) {
+      return data.keys().hasAll(['title', 'goalName', 'currentCount', 'targetCount', 'rewardDesc', 'isCompleted', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'goalName', 'currentCount', 'targetCount', 'rewardDesc', 'isCompleted', 'createdAt', 'updatedAt']) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.goalName is string && data.goalName.size() >= 1 && data.goalName.size() <= 200 &&
+        data.currentCount is int && data.currentCount >= 0 && data.currentCount <= 1000000 &&
+        data.targetCount is int && data.targetCount >= 1 && data.targetCount <= 1000000 &&
+        data.rewardDesc is string && data.rewardDesc.size() <= 200 &&
+        data.isCompleted is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // 1. Private User Profiles (PII Isolation)
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'photoURL', 'joinedClassroomIds', 'lastClassroomId', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 2. Join Codes (Single-Document Lookup Only, No Enumeration)
+    // =========================================================================
+    match /joinCodes/{code} {
+      allow get: if isVerified() && isValidJoinCode(code);
+      allow list: if false;
+      allow create: if isVerified() && isValidJoinCode(code) &&
+        isValidJoinCodeDoc(incoming()) &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/classrooms/$(incoming().classroomId));
+      allow update: if isVerified() && isValidJoinCode(code) &&
+        isValidJoinCodeDoc(incoming()) &&
+        (existing().ownerId == request.auth.uid || isAdmin()) &&
+        incoming().classroomId == existing().classroomId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['className']);
+      allow delete: if isVerified() && isValidJoinCode(code) &&
+        (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // =========================================================================
+    // 3. Classrooms & Subcollections (Master Gate Pattern)
+    // =========================================================================
+    match /classrooms/{classroomId} {
+      allow get: if isValidId(classroomId) && canAccessClass(classroomId);
+      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(classroomId) &&
+        isValidClassroom(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/joinCodes/$(incoming().joinCode));
+      allow update: if isVerified() && isValidId(classroomId) &&
+        isValidClassroom(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().joinCode == existing().joinCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Tier 1: Classroom Owner or Admin
+          ((existing().ownerId == request.auth.uid || isAdmin()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'slogan', 'notice', 'castleLevel', 'castleExp',
+              'castleMaxExp', 'treasuryGold', 'kingType', 'kingName', 'updatedAt'
+            ])) ||
+          // Tier 2: Student member contributing class growth XP (quest/law)
+          (isClassMember(classroomId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'castleLevel', 'castleExp', 'castleMaxExp', 'updatedAt'
+            ]) &&
+            incoming().castleLevel >= existing().castleLevel &&
+            incoming().castleLevel <= existing().castleLevel + 1)
+        );
+      allow delete: if isVerified() && isValidId(classroomId) &&
+        (existing().ownerId == request.auth.uid || isAdmin());
+
+      // -----------------------------------------------------------------------
+      // 3a. Classroom Members (Students & Teacher)
+      // -----------------------------------------------------------------------
+      match /members/{memberId} {
+        allow get: if isValidId(classroomId) && isValidId(memberId) && canAccessClass(classroomId);
+        allow list: if isValidId(classroomId) && canAccessClass(classroomId);
+        allow create: if isVerified() && isValidId(classroomId) && isValidId(memberId) &&
+          isValidMember(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/classrooms/$(classroomId)) && (
+            // Tier 1: Classroom Owner or Admin can add any student/teacher
+            isClassOwner(classroomId) || isAdmin() ||
+            // Tier 2: Student joining via valid classroomId (forced role='student', 0 gold/xp)
+            (memberId == request.auth.uid &&
+              incoming().uid == request.auth.uid &&
+              incoming().role == 'student' &&
+              incoming().gold == 0 &&
+              incoming().savings == 0 &&
+              incoming().xp == 0 &&
+              incoming().badges.size() == 0 &&
+              (!('jobId' in incoming()) || incoming().jobId == null))
+          );
+        allow update: if isVerified() && isValidId(classroomId) && isValidId(memberId) &&
+          isValidMember(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Tier 1: Classroom Owner or Admin
+            ((isClassOwner(classroomId) || isAdmin()) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'studentNo', 'name', 'nickname', 'gold', 'savings', 'jobId', 'badges', 'xp', 'updatedAt'
+              ])) ||
+            // Tier 2a: Student deposit/withdraw (strict conservation of gold + savings)
+            (memberId == request.auth.uid && existing().role == 'student' &&
+              incoming().role == existing().role &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['gold', 'savings', 'updatedAt']) &&
+              incoming().gold >= 0 && incoming().savings >= 0 &&
+              (incoming().gold + incoming().savings) == (existing().gold + existing().savings)) ||
+            // Tier 2b: Student buying store item (cannot mint gold)
+            (memberId == request.auth.uid && existing().role == 'student' &&
+              incoming().role == existing().role &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['gold', 'updatedAt']) &&
+              incoming().gold >= 0 && incoming().gold <= existing().gold) ||
+            // Tier 2c: Student completing quest (bounded reward)
+            (memberId == request.auth.uid && existing().role == 'student' &&
+              incoming().role == existing().role &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['gold', 'xp', 'updatedAt']) &&
+              incoming().gold >= existing().gold && incoming().gold <= existing().gold + 1000 &&
+              incoming().xp >= existing().xp && incoming().xp <= existing().xp + 500)
+          );
+        allow delete: if isVerified() && isValidId(classroomId) && isValidId(memberId) &&
+          (isClassOwner(classroomId) || isAdmin());
+      }
+
+      // -----------------------------------------------------------------------
+      // 3b. Jobs (1인 1역)
+      // -----------------------------------------------------------------------
+      match /jobs/{jobId} {
+        allow get: if isValidId(classroomId) && isValidId(jobId) && canAccessClass(classroomId);
+        allow list: if isValidId(classroomId) && canAccessClass(classroomId);
+        allow create: if isVerified() && isValidId(classroomId) && isValidId(jobId) &&
+          isValidJob(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isClassOwner(classroomId) || isAdmin());
+        allow update: if isVerified() && isValidId(classroomId) && isValidId(jobId) &&
+          isValidJob(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Tier 1: Classroom Owner or Admin
+            ((isClassOwner(classroomId) || isAdmin()) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'department', 'description', 'icon', 'assignedStudentId', 'applicants', 'updatedAt'
+              ])) ||
+            // Tier 2: Student applying for a job (append own UID once)
+            (isClassMember(classroomId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['applicants', 'updatedAt']) &&
+              !(request.auth.uid in existing().applicants) &&
+              (request.auth.uid in incoming().applicants) &&
+              incoming().applicants.size() == existing().applicants.size() + 1)
+          );
+        allow delete: if isVerified() && isValidId(classroomId) && isValidId(jobId) &&
+          (isClassOwner(classroomId) || isAdmin());
+      }
+
+      // -----------------------------------------------------------------------
+      // 3c. Market Items (학급 매점)
+      // -----------------------------------------------------------------------
+      match /marketItems/{itemId} {
+        allow get: if isValidId(classroomId) && isValidId(itemId) && canAccessClass(classroomId);
+        allow list: if isValidId(classroomId) && canAccessClass(classroomId);
+        allow create: if isVerified() && isValidId(classroomId) && isValidId(itemId) &&
+          isValidMarketItem(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isClassOwner(classroomId) || isAdmin());
+        allow update: if isVerified() && isValidId(classroomId) && isValidId(itemId) &&
+          isValidMarketItem(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Tier 1: Classroom Owner or Admin
+            ((isClassOwner(classroomId) || isAdmin()) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'description', 'price', 'stock', 'category', 'icon', 'updatedAt'
+              ])) ||
+            // Tier 2: Student purchasing 1 item (stock decrements by 1 atomically with gold deduction)
+            (isClassMember(classroomId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt']) &&
+              incoming().stock == existing().stock - 1 &&
+              incoming().stock >= 0 &&
+              getAfter(/databases/$(database)/documents/classrooms/$(classroomId)/members/$(request.auth.uid)).data.gold <=
+                get(/databases/$(database)/documents/classrooms/$(classroomId)/members/$(request.auth.uid)).data.gold - existing().price)
+          );
+        allow delete: if isVerified() && isValidId(classroomId) && isValidId(itemId) &&
+          (isClassOwner(classroomId) || isAdmin());
+      }
+
+      // -----------------------------------------------------------------------
+      // 3d. Laws (학급 규칙 & 투표)
+      // -----------------------------------------------------------------------
+      match /laws/{lawId} {
+        allow get: if isValidId(classroomId) && isValidId(lawId) && canAccessClass(classroomId);
+        allow list: if isValidId(classroomId) && canAccessClass(classroomId);
+        allow create: if isVerified() && isValidId(classroomId) && isValidId(lawId) &&
+          isValidLaw(incoming()) &&
+          incoming().authorUid == request.auth.uid &&
+          incoming().votesYes == 1 &&
+          incoming().votesNo == 0 &&
+          incoming().status == 'active' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          canAccessClass(classroomId);
+        allow update: if isVerified() && isValidId(classroomId) && isValidId(lawId) &&
+          isValidLaw(incoming()) &&
+          incoming().authorUid == existing().authorUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Tier 1: Classroom Owner or Admin
+            ((isClassOwner(classroomId) || isAdmin()) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'category', 'title', 'content', 'votesYes', 'votesNo', 'voterUids', 'status', 'updatedAt'
+              ])) ||
+            // Tier 2: Class member voting once (+1 yes or +1 no, appending own UID)
+            (isClassMember(classroomId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['votesYes', 'votesNo', 'voterUids', 'updatedAt']) &&
+              !(request.auth.uid in existing().voterUids) &&
+              (request.auth.uid in incoming().voterUids) &&
+              incoming().voterUids.size() == existing().voterUids.size() + 1 &&
+              (
+                (incoming().votesYes == existing().votesYes + 1 && incoming().votesNo == existing().votesNo) ||
+                (incoming().votesNo == existing().votesNo + 1 && incoming().votesYes == existing().votesYes)
+              ))
+          );
+        allow delete: if isVerified() && isValidId(classroomId) && isValidId(lawId) &&
+          (isClassOwner(classroomId) || isAdmin());
+      }
+
+      // -----------------------------------------------------------------------
+      // 3e. Petitions (마음의 소리 건의함)
+      // -----------------------------------------------------------------------
+      match /petitions/{petitionId} {
+        allow get: if isValidId(classroomId) && isValidId(petitionId) && canAccessClass(classroomId);
+        allow list: if isValidId(classroomId) && canAccessClass(classroomId);
+        allow create: if isVerified() && isValidId(classroomId) && isValidId(petitionId) &&
+          isValidPetition(incoming()) &&
+          incoming().authorUid == request.auth.uid &&
+          incoming().status == 'review' &&
+          !('response' in incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          canAccessClass(classroomId);
+        allow update: if isVerified() && isValidId(classroomId) && isValidId(petitionId) &&
+          isValidPetition(incoming()) &&
+          incoming().authorUid == existing().authorUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (isClassOwner(classroomId) || isAdmin()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'response', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(classroomId) && isValidId(petitionId) &&
+          (isClassOwner(classroomId) || isAdmin());
+      }
+
+      // -----------------------------------------------------------------------
+      // 3f. Quests (오늘의 미션)
+      // -----------------------------------------------------------------------
+      match /quests/{questId} {
+        allow get: if isValidId(classroomId) && isValidId(questId) && canAccessClass(classroomId);
+        allow list: if isValidId(classroomId) && canAccessClass(classroomId);
+        allow create: if isVerified() && isValidId(classroomId) && isValidId(questId) &&
+          isValidQuest(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isClassOwner(classroomId) || isAdmin());
+        allow update: if isVerified() && isValidId(classroomId) && isValidId(questId) &&
+          isValidQuest(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Tier 1: Classroom Owner or Admin
+            ((isClassOwner(classroomId) || isAdmin()) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'rewardGold', 'rewardXp', 'type', 'completed', 'participants', 'updatedAt'
+              ])) ||
+            // Tier 2: Student completing a quest (+1 own UID participant)
+            (isClassMember(classroomId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['participants', 'updatedAt']) &&
+              !(request.auth.uid in existing().participants) &&
+              (request.auth.uid in incoming().participants) &&
+              incoming().participants.size() == existing().participants.size() + 1)
+          );
+        allow delete: if isVerified() && isValidId(classroomId) && isValidId(questId) &&
+          (isClassOwner(classroomId) || isAdmin());
+      }
+
+      // -----------------------------------------------------------------------
+      // 3g. Badges Catalog (우리 반 칭찬 배지 도감)
+      // -----------------------------------------------------------------------
+      match /badges/{badgeId} {
+        allow get: if isValidId(classroomId) && isValidId(badgeId) && canAccessClass(classroomId);
+        allow list: if isValidId(classroomId) && canAccessClass(classroomId);
+        allow create: if isVerified() && isValidId(classroomId) && isValidId(badgeId) &&
+          isValidBadgeItem(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isClassOwner(classroomId) || isAdmin());
+        allow update: if isVerified() && isValidId(classroomId) && isValidId(badgeId) &&
+          isValidBadgeItem(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (isClassOwner(classroomId) || isAdmin()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'desc', 'icon', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(classroomId) && isValidId(badgeId) &&
+          (isClassOwner(classroomId) || isAdmin());
+      }
+
+      // -----------------------------------------------------------------------
+      // 3h. Chronicles (학급 일지)
+      // -----------------------------------------------------------------------
+      match /chronicles/{chronicleId} {
+        allow get: if isValidId(classroomId) && isValidId(chronicleId) && canAccessClass(classroomId);
+        allow list: if isValidId(classroomId) && canAccessClass(classroomId);
+        allow create: if isVerified() && isValidId(classroomId) && isValidId(chronicleId) &&
+          isValidChronicle(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isClassOwner(classroomId) || isAdmin());
+        allow update: if isVerified() && isValidId(classroomId) && isValidId(chronicleId) &&
+          isValidChronicle(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (isClassOwner(classroomId) || isAdmin()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['chapter', 'title', 'date', 'description', 'icon', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(classroomId) && isValidId(chronicleId) &&
+          (isClassOwner(classroomId) || isAdmin());
+      }
+
+      // -----------------------------------------------------------------------
+      // 3i. Expeditions (우리 반 공동 목표)
+      // -----------------------------------------------------------------------
+      match /expeditions/{expeditionId} {
+        allow get: if isValidId(classroomId) && isValidId(expeditionId) && canAccessClass(classroomId);
+        allow list: if isValidId(classroomId) && canAccessClass(classroomId);
+        allow create: if isVerified() && isValidId(classroomId) && isValidId(expeditionId) &&
+          isValidExpedition(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isClassOwner(classroomId) || isAdmin());
+        allow update: if isVerified() && isValidId(classroomId) && isValidId(expeditionId) &&
+          isValidExpedition(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (isClassOwner(classroomId) || isAdmin()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'goalName', 'currentCount', 'targetCount', 'rewardDesc', 'isCompleted', 'updatedAt'
+          ]);
+        allow delete: if isVerified() && isValidId(classroomId) && isValidId(expeditionId) &&
+          (isClassOwner(classroomId) || isAdmin());
+      }
+    }
+  }
+}

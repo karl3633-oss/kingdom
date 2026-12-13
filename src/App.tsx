@@ -66,14 +66,18 @@ export default function App() {
 
   const isClassroomOwner = Boolean(user && ownerId && user.uid === ownerId);
 
-  const refreshClassrooms = useCallback(async (u: User) => {
+  const refreshClassrooms = useCallback(async (u: User, autoOpenLast = false) => {
     setLoadingClassrooms(true);
     try {
       const profile = await svc.ensureUserProfile(u);
       const list = await svc.loadUserClassrooms(u, profile);
       setClassrooms(list);
-      if (profile.lastClassroomId && list.some((c) => c.id === profile.lastClassroomId)) {
-        setActiveClassroomId((prev) => prev || profile.lastClassroomId || null);
+      if (autoOpenLast && profile.lastClassroomId) {
+        const matched = list.find((c) => c.id === profile.lastClassroomId);
+        if (matched) {
+          setActiveClassroomId((prev) => prev || matched.id);
+          setRole(matched.isOwner ? 'teacher' : 'student');
+        }
       }
     } finally {
       setLoadingClassrooms(false);
@@ -86,7 +90,7 @@ export default function App() {
       setUser(firebaseUser);
       setAuthReady(true);
       if (firebaseUser) {
-        refreshClassrooms(firebaseUser);
+        refreshClassrooms(firebaseUser, true);
       } else {
         setClassrooms([]);
         setActiveClassroomId(null);
@@ -374,7 +378,7 @@ export default function App() {
           }
         }}
         onClassroomsChanged={async () => {
-          if (user) await refreshClassrooms(user);
+          if (user) await refreshClassrooms(user, false);
         }}
       />
     );
@@ -444,7 +448,7 @@ export default function App() {
         }}
         onSwitchClassroom={() => {
           setActiveClassroomId(null);
-          refreshClassrooms(user);
+          refreshClassrooms(user, false);
         }}
         onSignOut={() => signOut(auth)}
       />

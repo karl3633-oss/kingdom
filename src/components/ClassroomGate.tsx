@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { User, signInWithPopup, signOut } from 'firebase/auth';
 import { auth, googleProvider } from '../firebase';
+import { loginErrorMessage } from '../services/loginError';
 import {
   ClassroomSummary,
   createClassroom,
@@ -48,12 +49,8 @@ export const ClassroomGate: React.FC<ClassroomGateProps> = ({
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('popup-closed-by-user')) {
-        setAuthError('로그인 창이 닫혔습니다. 다시 시도해 주세요.');
-      } else {
-        setAuthError('구글 로그인에 실패했습니다. 팝업 차단을 해제한 뒤 다시 시도해 주세요.');
-      }
+      console.error('Google sign-in failed:', err);
+      setAuthError(loginErrorMessage(err));
     } finally {
       setSigningIn(false);
     }
@@ -103,7 +100,7 @@ export const ClassroomGate: React.FC<ClassroomGateProps> = ({
           </button>
 
           {authError && (
-            <p className="text-xs text-rose-600 font-bold bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+            <p role="alert" className="text-sm leading-relaxed text-rose-700 font-bold bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
               {authError}
             </p>
           )}

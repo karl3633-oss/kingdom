@@ -288,7 +288,7 @@ export const createPlaza = ({ container, bubble, calm, onNear, onEnter, onFirstM
 
     const here = PLACES.find((p) => {
       const d = doorstep(p);
-      return Math.hypot(d.x - pos.x, d.z - pos.z) < 2.1;
+      return Math.hypot(d.x - pos.x, d.z - pos.z) < 3;
     });
     if ((here?.id ?? null) !== near) {
       near = here?.id ?? null;
@@ -367,10 +367,10 @@ export const createPlaza = ({ container, bubble, calm, onNear, onEnter, onFirstM
     if (!me) return;
     const p = me.root.position;
     const k = calm || look.lengthSq() === 0 ? 1 : 1 - Math.exp(-dt * 4.5);
-    look.lerp(new THREE.Vector3(p.x * 0.8, 1.3, p.z * 0.82 - 2.2), k);
+    look.lerp(new THREE.Vector3(p.x * 0.85, 1.9, p.z * 0.85 - 2.6), k);
     // Narrow screens step back so the plaza still fits.
-    const far = camera.aspect < 1 ? 1.45 : camera.aspect < 1.5 ? 1.15 : 1;
-    camera.position.set(look.x, look.y + 13.5 * far, look.z + 18.5 * far);
+    const far = camera.aspect < 1 ? 1.6 : camera.aspect < 1.5 ? 1.15 : 1;
+    camera.position.set(look.x, look.y + 11 * far, look.z + 19.6 * far);
     camera.lookAt(look);
   };
 

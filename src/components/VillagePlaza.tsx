@@ -104,7 +104,7 @@ const VillagePlaza: React.FC<VillagePlazaProps> = ({ kingdom, students, jobs, cu
   }
 
   return (
-    <div className="relative flex-1 min-h-[420px] md:min-h-[540px] overflow-hidden bg-[#BFE4F2]">
+    <div className="relative flex-1 min-h-0 overflow-hidden bg-[#BFE4F2]">
       <div ref={stageRef} className="absolute inset-0" />
 
       <div
@@ -113,7 +113,7 @@ const VillagePlaza: React.FC<VillagePlazaProps> = ({ kingdom, students, jobs, cu
         className="village-bubble absolute left-0 top-0 pointer-events-none opacity-0"
       />
 
-      <div className="absolute inset-x-0 bottom-6 flex justify-center px-4 pointer-events-none">
+      <div className="absolute inset-x-0 bottom-20 md:bottom-24 flex justify-center px-4 pointer-events-none">
         {nearPlace ? (
           <button
             onClick={() => onSelectZone(nearPlace.id)}

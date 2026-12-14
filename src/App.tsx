@@ -436,8 +436,13 @@ export default function App() {
   });
 
   return (
-    <div className="min-h-screen text-slate-900 flex flex-col font-sans">
+    <div
+      className={`text-slate-900 flex flex-col font-sans ${
+        activeTab === 'map' ? 'relative h-dvh overflow-hidden' : 'min-h-screen'
+      }`}
+    >
       <Header
+        overlay={activeTab === 'map'}
         kingdom={kingdom}
         joinCode={joinCode}
         isClassroomOwner={isClassroomOwner}
@@ -471,8 +476,18 @@ export default function App() {
       />
 
       {/* Main Navigation Tabs */}
-      <nav className="bg-white border-b-2 border-slate-200 sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 flex overflow-x-auto no-scrollbar">
+      <nav
+        className={
+          activeTab === 'map'
+            ? 'absolute inset-x-0 bottom-3 md:bottom-4 z-30 flex justify-center px-3 pointer-events-none'
+            : 'bg-white border-b-2 border-slate-200 sticky top-0 z-40'
+        }
+      >
+        <div
+          className={`flex overflow-x-auto no-scrollbar ${
+            activeTab === 'map' ? 'pointer-events-auto max-w-full rounded-2xl bg-white px-2 shadow-md' : 'max-w-7xl mx-auto px-4'
+          }`}
+        >
           {[
             { id: 'map', label: '마을 광장', icon: TreeDeciduous },
             { id: 'dashboard', label: '우리 반 교실', icon: LayoutDashboard },
@@ -504,7 +519,7 @@ export default function App() {
 
       {/* Content Body */}
       {activeTab === 'map' && (
-        <main className="flex-1 flex flex-col">
+        <main className="flex-1 min-h-0 flex flex-col">
           <Suspense
             fallback={
               <div className="flex-1 flex items-center justify-center p-10 font-display text-xl">마을로 가는 중이에요</div>

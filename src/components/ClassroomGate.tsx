@@ -6,7 +6,7 @@ import {
   createClassroom,
   joinClassroomByCode,
 } from '../services/classroomService';
-import { Crown, LogIn, LogOut, Plus, KeyRound, School, ArrowRight, Sparkles } from 'lucide-react';
+import { Sprout, LogIn, LogOut, Plus, KeyRound, School, ArrowRight, Sparkles } from 'lucide-react';
 
 interface ClassroomGateProps {
   user: User | null;
@@ -61,10 +61,10 @@ export const ClassroomGate: React.FC<ClassroomGateProps> = ({
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-purple-50 via-pink-50 to-sky-50 flex items-center justify-center p-6">
+      <div className="min-h-screen flex items-center justify-center p-6">
         <div className="bg-white border border-slate-200 rounded-3xl px-8 py-6 shadow-sm text-center space-y-2">
-          <div className="w-10 h-10 mx-auto rounded-2xl bg-amber-400 flex items-center justify-center animate-pulse">
-            <Crown className="w-5 h-5 text-slate-950" />
+          <div className="w-10 h-10 mx-auto rounded-2xl bg-purple-600 flex items-center justify-center animate-pulse">
+            <Sprout className="w-5 h-5 text-white" />
           </div>
           <p className="text-sm font-black text-slate-700">학급 정보를 불러오는 중...</p>
         </div>
@@ -75,10 +75,10 @@ export const ClassroomGate: React.FC<ClassroomGateProps> = ({
   // Step 1: Google Sign-In Screen
   if (!user) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-purple-50 via-pink-50 to-sky-50 flex items-center justify-center p-4">
+      <div className="min-h-screen flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-white border border-slate-200 rounded-3xl p-8 shadow-xl space-y-6 text-center">
-          <div className="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-br from-amber-400 to-yellow-500 flex items-center justify-center shadow-md border border-amber-300">
-            <Crown className="w-9 h-9 text-slate-950" />
+          <div className="w-16 h-16 mx-auto rounded-3xl bg-purple-600 flex items-center justify-center">
+            <Sprout className="w-9 h-9 text-white" />
           </div>
 
           <div className="space-y-2">
@@ -86,7 +86,7 @@ export const ClassroomGate: React.FC<ClassroomGateProps> = ({
               <Sparkles className="w-3.5 h-3.5" />
               실시간 학급 자치·성장 플랫폼
             </div>
-            <h1 className="text-2xl font-black text-slate-900">우리 반 학급 홈</h1>
+            <h1 className="text-3xl text-slate-900">우리 반 마을</h1>
             <p className="text-xs text-slate-500 leading-relaxed font-medium">
               선생님과 학생 모두 구글 계정으로 로그인해<br />
               우리 반 미션·포인트·1인 1역·학급 회의를 실시간으로 함께해요!
@@ -125,7 +125,7 @@ export const ClassroomGate: React.FC<ClassroomGateProps> = ({
 
   // Step 2: Classroom Lobby (Select / Join / Create)
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-pink-50 to-sky-50 p-4 md:p-8">
+    <div className="min-h-screen p-4 md:p-8">
       <div className="max-w-4xl mx-auto space-y-6">
         {/* Top User Bar */}
         <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">

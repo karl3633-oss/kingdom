@@ -125,7 +125,7 @@ export const KingdomDashboard: React.FC<KingdomDashboardProps> = ({
               </div>
               <div className="w-full bg-slate-200 rounded-full h-4 overflow-hidden p-0.5">
                 <div
-                  className="bg-gradient-to-r from-amber-400 to-yellow-500 h-full rounded-full transition-all duration-500"
+                  className="bg-amber-400 h-full rounded-full transition-all duration-500"
                   style={{ width: `${Math.min(100, (kingdom.castleExp / kingdom.castleMaxExp) * 100)}%` }}
                 ></div>
               </div>
@@ -331,7 +331,7 @@ export const KingdomDashboard: React.FC<KingdomDashboardProps> = ({
 
             <div className="space-y-4">
               {expeditions.length === 0 && (
-                <div className="text-center py-8 text-xs text-purple-400 font-medium bg-purple-50/40 rounded-2xl border border-dashed border-purple-200">
+                <div className="text-center py-8 text-xs text-purple-600 font-medium bg-purple-50/40 rounded-2xl border border-dashed border-purple-200">
                   등록된 공동 목표가 없습니다. 선생님 화면에서 우리 반만의 목표를 추가해보세요!
                 </div>
               )}
@@ -442,7 +442,7 @@ export const KingdomDashboard: React.FC<KingdomDashboardProps> = ({
                       </div>
                       <div className="w-full bg-purple-200 rounded-full h-3 overflow-hidden">
                         <div
-                          className="bg-gradient-to-r from-orange-400 to-pink-500 h-full rounded-full transition-all duration-500"
+                          className="bg-pink-400 h-full rounded-full transition-all duration-500"
                           style={{ width: `${percent}%` }}
                         ></div>
                       </div>
@@ -563,7 +563,7 @@ export const KingdomDashboard: React.FC<KingdomDashboardProps> = ({
         )}
 
         {chronicles.length === 0 ? (
-          <div className="text-center py-8 text-xs text-purple-400 font-medium bg-purple-50/40 rounded-2xl border border-dashed border-purple-200">
+          <div className="text-center py-8 text-xs text-purple-600 font-medium bg-purple-50/40 rounded-2xl border border-dashed border-purple-200">
             아직 기록된 학급 일지가 없습니다. 우리 반의 첫 이야기를 만들어 보세요!
           </div>
         ) : (

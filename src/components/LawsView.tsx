@@ -71,7 +71,7 @@ export const LawsView: React.FC<LawsViewProps> = ({
 
           <div className="space-y-3">
             {laws.length === 0 && (
-              <div className="text-center py-8 text-xs text-purple-400 font-medium bg-purple-50/40 rounded-2xl border border-dashed border-purple-200">
+              <div className="text-center py-8 text-xs text-purple-600 font-medium bg-purple-50/40 rounded-2xl border border-dashed border-purple-200">
                 아직 정해진 학급 규칙이 없습니다. 아래에서 우리 반의 첫 규칙을 제안해 보세요!
               </div>
             )}
@@ -195,7 +195,7 @@ export const LawsView: React.FC<LawsViewProps> = ({
 
             <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
               {petitions.length === 0 && (
-                <div className="text-center py-8 text-xs text-purple-400 font-medium bg-purple-50/40 rounded-2xl border border-dashed border-purple-200">
+                <div className="text-center py-8 text-xs text-purple-600 font-medium bg-purple-50/40 rounded-2xl border border-dashed border-purple-200">
                   아직 등록된 건의사항이 없습니다.
                 </div>
               )}

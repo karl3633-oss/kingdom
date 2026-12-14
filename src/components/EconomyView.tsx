@@ -98,7 +98,7 @@ export const EconomyView: React.FC<EconomyViewProps> = ({
 
             {role === 'student' && currentStudent ? (
               <div className="space-y-4">
-                <div className="bg-gradient-to-br from-purple-50 to-pink-50 p-4 rounded-2xl border border-purple-200 flex items-center gap-4 shadow-sm">
+                <div className="bg-purple-50 p-4 rounded-2xl border border-purple-200 flex items-center gap-4 shadow-sm">
                   <img
                     src="/src/assets/images/kingdom_gold_coin_1797138441042.jpg"
                     alt="포인트"
@@ -147,7 +147,7 @@ export const EconomyView: React.FC<EconomyViewProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="text-center py-10 text-purple-400">
+              <div className="text-center py-10 text-purple-600">
                 <p className="text-sm font-medium">학생 화면에서 상단 학생을 선택하면 포인트와 저축통장을 관리할 수 있습니다.</p>
               </div>
             )}
@@ -300,7 +300,7 @@ export const EconomyView: React.FC<EconomyViewProps> = ({
                         disabled={currentStudent.gold < item.price || item.stock <= 0}
                         className={`px-4 py-2 rounded-xl text-xs font-black transition shadow ${
                           currentStudent.gold >= item.price && item.stock > 0
-                            ? 'bg-gradient-to-r from-pink-500 to-purple-600 text-white hover:from-pink-400 hover:to-purple-500'
+                            ? 'bg-pink-600 text-white hover:bg-pink-500'
                             : 'bg-gray-200 text-gray-400 cursor-not-allowed'
                         }`}
                       >

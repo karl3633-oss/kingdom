@@ -162,7 +162,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
 
       {/* Missions Grid */}
       {quests.length === 0 ? (
-        <div className="bg-white rounded-3xl p-10 border-2 border-dashed border-purple-200 text-center text-xs text-purple-400 font-bold">
+        <div className="bg-white rounded-3xl p-10 border-2 border-dashed border-purple-200 text-center text-xs text-purple-600 font-bold">
           등록된 미션이 없습니다. 선생님 화면에서 새 미션을 추가해보세요!
         </div>
       ) : (
@@ -292,7 +292,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                       className={`px-4 py-2 rounded-xl text-xs font-black transition shadow ${
                         isCompletedByMe
                           ? 'bg-emerald-100 text-emerald-700 border border-emerald-300 cursor-default'
-                          : 'bg-gradient-to-r from-pink-500 to-purple-600 text-white hover:from-pink-400 hover:to-purple-500'
+                          : 'bg-pink-600 text-white hover:bg-pink-500'
                       }`}
                     >
                       {isCompletedByMe ? '완료됨' : '미션 완료 인증'}

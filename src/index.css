@@ -1,1 +1,154 @@
 @import "tailwindcss";
+@import "@fontsource/gothic-a1/500.css";
+@import "@fontsource/gothic-a1/700.css";
+@import "@fontsource/jua/400.css";
+
+/*
+ * Village palette. The screens keep their Tailwind class names; this file decides what they look like.
+ * slate = chestnut ink, purple = leaf, pink = persimmon, amber = pumpkin.
+ */
+@theme {
+  --font-sans: 'Gothic A1', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  --font-display: 'Jua', 'Malgun Gothic', sans-serif;
+  --font-weight-medium: 500;
+  --font-weight-extrabold: 700;
+  --font-weight-black: 700;
+
+  --color-slate-50: #f8f7f1;
+  --color-slate-100: #efece2;
+  --color-slate-200: #e2ddcf;
+  --color-slate-300: #cbc2b0;
+  --color-slate-400: #836f5d;
+  --color-slate-500: #77604f;
+  --color-slate-600: #674f41;
+  --color-slate-700: #5a4034;
+  --color-slate-800: #4f352b;
+  --color-slate-900: #4a2f27;
+  --color-slate-950: #3b241d;
+
+  --color-purple-50: #f1f8ea;
+  --color-purple-100: #e2f1d6;
+  --color-purple-200: #cbe3ba;
+  --color-purple-300: #a6cf90;
+  --color-purple-400: #6fb35c;
+  --color-purple-500: #34804a;
+  --color-purple-600: #2f7d4a;
+  --color-purple-700: #2a6b41;
+  --color-purple-800: #275a39;
+  --color-purple-900: #234c32;
+  --color-purple-950: #1f3d2a;
+
+  --color-pink-50: #fff4ec;
+  --color-pink-100: #fde6d6;
+  --color-pink-200: #fad0b4;
+  --color-pink-300: #f4ae80;
+  --color-pink-400: #ee7b2d;
+  --color-pink-500: #cb4f1a;
+  --color-pink-600: #c04715;
+  --color-pink-700: #a33b12;
+  --color-pink-800: #843213;
+  --color-pink-900: #6a2a13;
+
+  --color-amber-50: #fff7e2;
+  --color-amber-100: #feecc2;
+  --color-amber-200: #fbdc94;
+  --color-amber-300: #f8c65b;
+  --color-amber-400: #f2a324;
+  --color-amber-500: #d98412;
+  --color-amber-600: #a35c08;
+  --color-amber-700: #8a4c08;
+  --color-amber-800: #70400c;
+  --color-amber-900: #5a3410;
+
+  /* Toy-block edges: a solid underside instead of a blurred shadow. */
+  --shadow-xs: 0 1px 0 0 rgb(74 47 39 / 0.12);
+  --shadow-sm: 0 2px 0 0 rgb(74 47 39 / 0.12);
+  --shadow: 0 3px 0 0 rgb(74 47 39 / 0.14);
+  --shadow-md: 0 3px 0 0 rgb(74 47 39 / 0.14);
+  --shadow-lg: 0 4px 0 0 rgb(74 47 39 / 0.14);
+  --shadow-xl: 0 5px 0 0 rgb(74 47 39 / 0.12);
+  --shadow-2xl: 0 8px 0 0 rgb(74 47 39 / 0.2);
+}
+
+body {
+  background: #e6f2d8;
+  color: var(--color-slate-900);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* Jua has a single weight; never let the browser fake a bolder one. */
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+button:not(:disabled),
+select {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid #2f7d4a;
+  outline-offset: 2px;
+}
+
+/* The tab row scrolls sideways on phones without showing a bar. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+/* Shop-sign button used inside the plaza. */
+.village-sign {
+  font-family: var(--font-display);
+  color: #fff;
+  background: #c04715;
+  border-radius: 1.1rem;
+  box-shadow: 0 5px 0 0 #843213;
+  transition: transform 90ms, box-shadow 90ms;
+}
+.village-sign:hover {
+  background: #cb4f1a;
+}
+.village-sign:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 0 #843213;
+}
+
+.village-bubble {
+  max-width: 15rem;
+  width: max-content;
+  padding: 0.6rem 0.95rem;
+  border-radius: 1.1rem;
+  background: #fff;
+  color: var(--color-slate-900);
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  text-align: center;
+  transition: opacity 140ms;
+}
+.village-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border-radius: 0 0 4px 0;
+  background: inherit;
+  transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

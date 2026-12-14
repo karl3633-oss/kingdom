@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Student, KingdomInfo, ClassTemplateBundle } from '../types';
+import { saveTeacherPin } from '../services/teacherPin';
 import { X, Shield, Plus, Trash2, KeyRound, RotateCcw, Download, Upload, RefreshCw, Copy, Check } from 'lucide-react';
 
 interface TeacherModalProps {
@@ -240,8 +241,7 @@ export const TeacherModal: React.FC<TeacherModalProps> = ({
               />
               <button
                 onClick={() => {
-                  if (newPin.trim().length >= 4) {
-                    localStorage.setItem('class_kingdom_teacher_pin', newPin.trim());
+                  if (saveTeacherPin(newPin)) {
                     setNewPin('');
                     setPinSuccess(true);
                     setTimeout(() => setPinSuccess(false), 2000);
@@ -307,7 +307,7 @@ export const TeacherModal: React.FC<TeacherModalProps> = ({
 
           <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
             {students.length === 0 ? (
-              <div className="text-center py-4 text-xs text-purple-400 font-medium">
+              <div className="text-center py-4 text-xs text-purple-600 font-medium">
                 등록된 학생이 없습니다. 학생들이 참여 코드로 입장하거나 위에서 직접 추가해 주세요.
               </div>
             ) : (

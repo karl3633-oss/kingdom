@@ -283,7 +283,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
 
                 {/* Assigned Status */}
                 <div className="bg-purple-50/80 p-3.5 rounded-2xl border border-purple-100 space-y-2 mb-4">
-                  <div className="text-[11px] text-purple-500 font-black uppercase tracking-wider">현재 담당 학생</div>
+                  <div className="text-[11px] text-purple-500 font-black">현재 담당 학생</div>
                   {assignedStudent ? (
                     <div className="flex items-center justify-between gap-2 text-purple-950 font-black text-sm">
                       <div className="flex items-center gap-2">
@@ -324,7 +324,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
                         ? 'bg-emerald-100 text-emerald-700 border border-emerald-300 cursor-default'
                         : hasApplied
                         ? 'bg-pink-100 text-pink-700 border border-pink-300 cursor-default'
-                        : 'bg-gradient-to-r from-pink-500 to-purple-600 text-white hover:from-pink-400 hover:to-purple-500 shadow'
+                        : 'bg-pink-600 text-white hover:bg-pink-500 shadow'
                     }`}
                   >
                     {job.assignedStudentId === currentStudent.id ? (
@@ -383,7 +383,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
         </div>
 
         {students.length === 0 ? (
-          <div className="text-center py-8 text-xs text-purple-400 font-medium bg-purple-50/40 rounded-2xl border border-dashed border-purple-200">
+          <div className="text-center py-8 text-xs text-purple-600 font-medium bg-purple-50/40 rounded-2xl border border-dashed border-purple-200">
             아직 등록된 학생이 없습니다. 선생님 관리실에서 학생을 추가해주세요.
           </div>
         ) : (
@@ -414,7 +414,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
                         </span>
                       ))
                     ) : (
-                      <span className="text-xs text-purple-400 italic">획득한 배지 없음</span>
+                      <span className="text-xs text-purple-600 italic">획득한 배지 없음</span>
                     )}
                   </div>
                 </div>

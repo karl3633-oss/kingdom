@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Crown, Castle, Shield, User, Sparkles, LogOut, School, Copy, Check } from 'lucide-react';
+import { Sprout, Shield, User, Sparkles, LogOut, School, Copy, Check } from 'lucide-react';
 import { KingdomInfo, Role, Student } from '../types';
 
 interface HeaderProps {
@@ -48,24 +48,21 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
         {/* Class Logo & Title */}
         <div className="flex items-center gap-3">
-          <div className="relative w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400 to-yellow-500 flex items-center justify-center shadow-sm border border-amber-300">
-            <Crown className="w-7 h-7 text-slate-950" />
-            <span className="absolute -bottom-1 -right-1 bg-slate-900 text-amber-300 text-[10px] px-1.5 py-0.5 rounded-full font-black border border-white shadow">
-              {kingdom.castleLevel}단계
-            </span>
+          <div className="w-12 h-12 rounded-2xl bg-purple-600 flex items-center justify-center">
+            <Sprout className="w-7 h-7 text-white" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-black tracking-wide text-slate-900">
+              <h1 className="text-2xl leading-tight text-slate-900">
                 {kingdom.name}
               </h1>
               <span className="bg-amber-50 text-amber-700 text-xs px-2.5 py-0.5 rounded-full border border-amber-200 font-bold">
-                {castleLevelNames[kingdom.castleLevel - 1] || '우리 반'}
+                {kingdom.castleLevel}단계 {castleLevelNames[kingdom.castleLevel - 1] || '우리 반'}
               </span>
               {isClassroomOwner && joinCode && (
                 <button
                   onClick={handleCopyCode}
-                  className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-mono font-black px-2.5 py-0.5 rounded-full border border-slate-200 transition"
+                  className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black px-2.5 py-0.5 rounded-full border border-slate-200 transition"
                   title="학생 참여 코드 복사"
                 >
                   참여코드 {joinCode}
@@ -86,15 +83,15 @@ export const Header: React.FC<HeaderProps> = ({
               className="w-6 h-6 rounded-full object-cover border border-amber-400 shadow-xs"
             />
             <div>
-              <div className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">학급 공금</div>
+              <div className="text-xs text-slate-500 font-medium">학급 공금</div>
               <div className="text-sm font-black text-slate-900">{kingdom.treasuryGold.toLocaleString()} P</div>
             </div>
           </div>
           <div className="h-6 w-[1px] bg-slate-200"></div>
           <div className="flex items-center gap-2">
-            <Castle className="w-5 h-5 text-amber-500" />
+            <Sprout className="w-5 h-5 text-purple-600" />
             <div>
-              <div className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">학급 성장 점수</div>
+              <div className="text-xs text-slate-500 font-medium">학급 성장 점수</div>
               <div className="text-sm font-black text-slate-900">
                 {kingdom.castleExp} / {kingdom.castleMaxExp} 점
               </div>
@@ -181,6 +178,7 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={onSignOut}
             className="bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 font-black px-2.5 py-2 rounded-xl text-xs flex items-center gap-1 transition"
             title={`${userDisplayName} 로그아웃`}
+            aria-label="로그아웃"
           >
             <LogOut className="w-3.5 h-3.5" />
           </button>

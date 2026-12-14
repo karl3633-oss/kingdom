@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { doc, collection, query, limit, onSnapshot } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
@@ -25,7 +25,6 @@ import { initialKingdomInfo } from './data/initialData';
 import * as svc from './services/classroomService';
 import { ClassroomGate } from './components/ClassroomGate';
 import { Header } from './components/Header';
-import { KingdomMapView } from './components/KingdomMapView';
 import { KingdomDashboard } from './components/KingdomDashboard';
 import { JobsView } from './components/JobsView';
 import { EconomyView } from './components/EconomyView';
@@ -33,7 +32,11 @@ import { LawsView } from './components/LawsView';
 import { QuestsView } from './components/QuestsView';
 import { TeacherModal } from './components/TeacherModal';
 import { TeacherAuthModal } from './components/TeacherAuthModal';
-import { Award, Coins, Scale, Sparkles, LayoutDashboard, Compass } from 'lucide-react';
+import { getTeacherPin, isStudentViewLocked, setStudentViewLocked } from './services/teacherPin';
+import { Award, Coins, Scale, Sparkles, LayoutDashboard, TreeDeciduous } from 'lucide-react';
+
+// The 3D plaza is heavy, so it loads on its own after sign-in.
+const VillagePlaza = lazy(() => import('./components/VillagePlaza'));
 
 export default function App() {
   // Firebase Auth & Classroom Selection State
@@ -58,14 +61,27 @@ export default function App() {
   const [expeditions, setExpeditions] = useState<Expedition[]>([]);
 
   // UI State
-  const [role, setRole] = useState<Role>('student');
+  // Owners see the teacher screen unless this browser was handed to students
+  const [studentView, setStudentViewState] = useState(isStudentViewLocked);
   const [activeTab, setActiveTab] = useState<'map' | 'dashboard' | 'jobs' | 'economy' | 'laws' | 'quests'>('map');
   const [currentStudentId, setCurrentStudentId] = useState<string>('');
   const [isTeacherModalOpen, setIsTeacherModalOpen] = useState(false);
-  const [isTeacherAuthOpen, setIsTeacherAuthOpen] = useState(false);
+  const [teacherAuthMode, setTeacherAuthMode] = useState<'setup' | 'verify' | null>(null);
 
   const isClassroomOwner = Boolean(user && ownerId && user.uid === ownerId);
   const hasManuallySwitchedRef = useRef(false);
+
+  const setStudentView = useCallback((locked: boolean) => {
+    setStudentViewLocked(locked);
+    setStudentViewState(locked);
+  }, []);
+
+  // Keep other open tabs of this browser in the same view
+  useEffect(() => {
+    const sync = () => setStudentViewState(isStudentViewLocked());
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
 
   const refreshClassrooms = useCallback(async (u: User, autoOpenLast = false) => {
     setLoadingClassrooms(true);
@@ -77,7 +93,6 @@ export default function App() {
         const matched = list.find((c) => c.id === profile.lastClassroomId);
         if (matched) {
           setActiveClassroomId((prev) => prev || matched.id);
-          setRole(matched.isOwner ? 'teacher' : 'student');
         }
       }
     } finally {
@@ -96,11 +111,12 @@ export default function App() {
         setClassrooms([]);
         setActiveClassroomId(null);
         setOwnerId('');
-        setRole('student');
+        // Signing back in as the teacher is the way out of a forgotten password
+        setStudentView(false);
       }
     });
     return unsub;
-  }, [refreshClassrooms]);
+  }, [refreshClassrooms, setStudentView]);
 
   // Live Firestore Subscriptions (strictly gated on authReady && user && activeClassroomId)
   const uid = user?.uid || null;
@@ -135,10 +151,6 @@ export default function App() {
             kingType: d.kingType === 'teacher' ? 'teacher' : 'constitution',
             kingName: String(d.kingName || initialKingdomInfo.kingName),
           });
-          // Default to teacher mode for owner on entry; students locked to student mode
-          if (clsOwnerId !== uid) {
-            setRole('student');
-          }
         },
         (err) => handleFirestoreError(err, OperationType.GET, `classrooms/${cid}`)
       )
@@ -373,8 +385,6 @@ export default function App() {
         onSelectClassroom={(cid) => {
           hasManuallySwitchedRef.current = false;
           setActiveClassroomId(cid);
-          const selected = classrooms.find((c) => c.id === cid);
-          setRole(selected?.isOwner ? 'teacher' : 'student');
           if (user) {
             svc.setLastClassroomId(user.uid, cid).catch(() => {});
           }
@@ -391,7 +401,7 @@ export default function App() {
     ? students.find((s) => s.id === currentStudentId) || students[0] || null
     : students.find((s) => s.id === user.uid) || null;
 
-  const effectiveRole: Role = isClassroomOwner ? role : 'student';
+  const effectiveRole: Role = isClassroomOwner && !studentView ? 'teacher' : 'student';
 
   // Template export helper
   const handleExportTemplate = (): ClassTemplateBundle => ({
@@ -426,14 +436,17 @@ export default function App() {
   });
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-pink-50 to-sky-50 text-purple-950 flex flex-col font-sans">
+    <div className="min-h-screen text-slate-900 flex flex-col font-sans">
       <Header
         kingdom={kingdom}
         joinCode={joinCode}
         isClassroomOwner={isClassroomOwner}
         role={effectiveRole}
         setRole={(nextRole) => {
-          if (isClassroomOwner) setRole(nextRole);
+          // Going back to the teacher screen only happens through onRequireTeacherAuth
+          if (effectiveRole !== 'teacher' || nextRole !== 'student') return;
+          if (getTeacherPin()) setStudentView(true);
+          else setTeacherAuthMode('setup');
         }}
         currentStudent={currentStudent}
         setCurrentStudentId={setCurrentStudentId}
@@ -442,10 +455,10 @@ export default function App() {
         onOpenTeacherModal={() => setIsTeacherModalOpen(true)}
         onRequireTeacherAuth={() => {
           if (!isClassroomOwner) return;
-          if (role === 'teacher') {
+          if (effectiveRole === 'teacher') {
             setIsTeacherModalOpen(true);
           } else {
-            setIsTeacherAuthOpen(true);
+            setTeacherAuthMode('verify');
           }
         }}
         onSwitchClassroom={() => {
@@ -458,10 +471,10 @@ export default function App() {
       />
 
       {/* Main Navigation Tabs */}
-      <nav className="bg-white/85 backdrop-blur-md border-b border-purple-200 sticky top-0 z-40 shadow-sm">
+      <nav className="bg-white border-b-2 border-slate-200 sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 flex overflow-x-auto no-scrollbar">
           {[
-            { id: 'map', label: '학교 전체 맵', icon: Compass },
+            { id: 'map', label: '마을 광장', icon: TreeDeciduous },
             { id: 'dashboard', label: '우리 반 교실', icon: LayoutDashboard },
             { id: 'jobs', label: '1인 1역 역할', icon: Award },
             { id: 'economy', label: '저축 & 매점', icon: Coins },
@@ -474,13 +487,14 @@ export default function App() {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`flex items-center gap-2 px-5 py-3.5 text-xs font-black whitespace-nowrap transition border-b-4 ${
+                aria-current={isActive ? 'page' : undefined}
+                className={`flex items-center gap-2 px-4 pt-3 pb-2 font-display text-base whitespace-nowrap transition-colors border-b-4 ${
                   isActive
-                    ? 'border-amber-500 text-amber-700 bg-amber-50/80 shadow-inner'
-                    : 'border-transparent text-purple-700 hover:text-purple-950 hover:bg-purple-100/50'
+                    ? 'border-pink-500 text-pink-600'
+                    : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-200'
                 }`}
               >
-                <Icon className={`w-4 h-4 ${isActive ? 'text-amber-500' : 'text-purple-500'}`} />
+                <Icon className="w-4 h-4" />
                 {tab.label}
               </button>
             );
@@ -489,14 +503,30 @@ export default function App() {
       </nav>
 
       {/* Content Body */}
+      {activeTab === 'map' && (
+        <main className="flex-1 flex flex-col">
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center p-10 font-display text-xl">마을로 가는 중이에요</div>
+            }
+          >
+            <VillagePlaza
+              kingdom={kingdom}
+              students={students}
+              jobs={jobs}
+              currentStudent={currentStudent}
+              role={effectiveRole}
+              onSelectZone={(zone) => {
+                setActiveTab(zone);
+                window.scrollTo(0, 0);
+              }}
+            />
+          </Suspense>
+        </main>
+      )}
+
+      {activeTab !== 'map' && (
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6">
-        {activeTab === 'map' && (
-          <KingdomMapView
-            kingdom={kingdom}
-            students={students}
-            onSelectZone={(zone) => setActiveTab(zone)}
-          />
-        )}
 
         {activeTab === 'dashboard' && (
           <KingdomDashboard
@@ -614,16 +644,21 @@ export default function App() {
           />
         )}
       </main>
+      )}
 
-      {/* Teacher Password Auth Modal (for owner returning from Student preview on shared PC) */}
-      {isClassroomOwner && (
+      {/* Teacher Password Modal: set before first Student preview, verified when returning on shared PC */}
+      {isClassroomOwner && teacherAuthMode && (
         <TeacherAuthModal
-          isOpen={isTeacherAuthOpen}
-          onClose={() => setIsTeacherAuthOpen(false)}
+          mode={teacherAuthMode}
+          onClose={() => setTeacherAuthMode(null)}
           onSuccess={() => {
-            setIsTeacherAuthOpen(false);
-            setRole('teacher');
-            setIsTeacherModalOpen(true);
+            setTeacherAuthMode(null);
+            if (teacherAuthMode === 'setup') {
+              setStudentView(true);
+            } else {
+              setStudentView(false);
+              setIsTeacherModalOpen(true);
+            }
           }}
         />
       )}
@@ -631,7 +666,7 @@ export default function App() {
       {/* Teacher Modal */}
       {isClassroomOwner && (
         <TeacherModal
-          isOpen={isTeacherModalOpen}
+          isOpen={isTeacherModalOpen && effectiveRole === 'teacher'}
           onClose={() => setIsTeacherModalOpen(false)}
           joinCode={joinCode}
           students={students}
